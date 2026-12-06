@@ -22,13 +22,7 @@ type: notes
 
 ## Running
 
-No Junji or Yokai run is active. The model reviews are complete. These Rex services are available for reference from this workspace:
-
-| Rex tab | Service | Forward |
-| --- | --- | --- |
-| Scena POC | `poc/target/debug/scena-poc poc/proposal.html` with the demo DB under `/tmp/scena-rex.UBLply/` | [8098](http://pc.tail2f4382.ts.net:8098/) |
-| Scena UI Lab | `python3 -B poc-ui/serve.py --host 100.84.244.120` | [8099](http://pc.tail2f4382.ts.net:8099/) |
-| Scena Architecture | `python3 -m http.server 0 --bind 100.84.244.120 --directory docs/architecture` | [8100](http://pc.tail2f4382.ts.net:8100/) · [Linen mockup](http://pc.tail2f4382.ts.net:8100/visual/mockups.html) |
+No Junji or Yokai run is active. The model reviews are complete. The three Rex demo tabs and their forwards on ports 8098 through 8100 are closed. See the [project README](README.md#prototypes) to restart the Rust POC or the visual docs, and the [UI POC notes](poc-ui/README.md#open-the-examples) to restart the authoring gallery.
 
 ## PRs
 
