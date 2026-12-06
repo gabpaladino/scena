@@ -1,5 +1,5 @@
 ---
-date: 2026-07-05
+date: 2026-12-06
 type: notes
 ---
 
@@ -7,9 +7,9 @@ type: notes
 
 ## Next steps
 
-1. Check `git status -sb` and read the [documentation index](docs/README.md), the [local release requirements](docs/delivery/local-review/REQUIREMENTS.md), the [initial design](docs/delivery/local-review/DESIGN.md), and the [ADRs](docs/architecture/adr/README.md).
-2. Check `koi --version` before the first Junji board operation. `koi` was missing from PATH during this handoff. Follow the Junji skill’s install guidance if it is still missing. The local `yokai --version` reported 0.1.0.
-3. Start with `/junji begin` from this repo after the prerequisite is in place. Bring in the scope, two release checks, and visual contract from the docs. Then plan and refine the phases. Prepare Yokai checks against the actual commands and browser evidence as the run takes shape.
+1. Check `git status -sb` and `koi board status` on `run/local-review`. Read the [plan](.koi/run/PLAN.md), [board](.koi/run/BOARD.json), and [verification bar](.koi/run/CONTEXT.md#verification-bar-load-bearing--this-is-how-done-is-decided). The [local requirements](docs/delivery/local-review/REQUIREMENTS.md) and [ADRs](docs/architecture/adr/README.md) define the delivery.
+2. Review the proposed Yokai commands and phase tiers with Marcos. Smoke-test the approved sensors, save the gate if they all pass, and check readiness with `yokai doctor --probe`.
+3. Start the run after Marcos authorizes it. Keep the installed Codex loop and physical Safari acceptance checks separate from the automated gate.
 
 ## Decisions to carry forward
 
@@ -22,18 +22,22 @@ type: notes
 
 ## Running
 
-No Junji or Yokai run is active. The model reviews are complete. The three Rex demo tabs and their forwards on ports 8098 through 8100 are closed. See the [project README](README.md#prototypes) to restart the Rust POC or the visual docs, and the [UI POC notes](poc-ui/README.md#open-the-examples) to restart the authoring gallery.
+Yokai execution has not started. The Rex demo tabs and their forwards on ports 8098 through 8100 are closed. See the [project README](README.md#prototypes) to restart a POC or the visual docs.
 
 ## PRs
 
-The baseline is on local `main`. GitHub remote and pull request information can be added when the project is published.
+Local `main` includes the Rust and SPA scaffold at `424b7db`. The Junji working files live on `run/local-review`. This repo has no remote or PR.
 
 ## Waiting on Marcos
 
+- Review the proposed Yokai sensors and phase tiers before we save them.
 - Choose the open-source license before public distribution.
-- Confirm the first install target during planning. The requirements assume Codex CLI on Linux for the initial end-to-end test.
-- Arrange a real iOS Safari check for the general Inspect checkpoint. Chromium evidence exists for the POCs and visual mockup.
+- Identify an operator with a physical iOS Safari device when checkpoint B is ready.
 
 ## Local state
 
-The committed Rust and UI POCs are evidence. The first release code starts in the run. [Astra’s review](docs/researches/architecture-review.md) documents the POC risks around action replay, overlapping review data, changing view state, and the unproven install-to-agent workflow.
+Koi, Yokai, and their skills are at `1.0.0-alpha.9`. Codex ACP passed its auth probe. The first install target is Codex CLI on Linux.
+
+The Rust and SPA scaffold build independently. Run `npm --prefix web ci` to install the locked web dependencies. The browser build writes `web/dist`. The run adds the local server and packages those assets with the Rust binary.
+
+The committed POCs provide fixtures and evidence for the run. [Astra’s review](docs/researches/architecture-review.md) records the POC risks around action replay, review isolation, changing view state, and clean installs.
