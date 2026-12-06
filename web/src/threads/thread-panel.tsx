@@ -39,6 +39,7 @@ type Pane =
 type ThreadPanelProps = {
   pane: Pane
   size: DrawerSize
+  drawerRef: Ref<HTMLElement>
   headingRef: Ref<HTMLHeadingElement>
   geometry: ReadonlyMap<string, TargetGeometry>
   canWrite: boolean
@@ -47,12 +48,12 @@ type ThreadPanelProps = {
   onSize: (size: DrawerSize) => void
 }
 
-export function ThreadPanel({ pane, size, headingRef, geometry, canWrite, onBack, onClose, onSize }: ThreadPanelProps) {
+export function ThreadPanel({ pane, size, drawerRef, headingRef, geometry, canWrite, onBack, onClose, onSize }: ThreadPanelProps) {
   const drag = useRef<{ id: number, y: number } | null>(null)
   const title = pane.page === 'list' ? 'Inbox' :
     pane.page === 'compose' ? 'Comment' : pane.page === 'replace' ? 'Replace attachment' :
     targetName(pane.thread.original_target)
-  return <aside id="inbox-drawer" aria-labelledby="inbox-title" data-review-occluder data-size={size}
+  return <aside ref={drawerRef} id="inbox-drawer" aria-labelledby="inbox-title" data-review-occluder data-size={size}
     className="inbox-drawer pointer-events-auto flex min-h-0 flex-col rounded-surface border border-solid border-border bg-panel text-[.8125rem] leading-[1.42] shadow-lift [overflow-wrap:anywhere]">
     <div aria-hidden="true" className="hidden h-5 shrink-0 touch-none cursor-ns-resize place-items-center phone:grid"
       onPointerDown={event => {

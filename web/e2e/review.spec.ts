@@ -502,6 +502,33 @@ test('places a pin on the exposed part of an authored target', async ({ page }) 
   }
 })
 
+test('shows the focused conversation heading after posting in a short drawer', async ({ page }) => {
+  const review = openReview(fixture)
+  try {
+    await page.goto(review.launcher)
+    await expand(page)
+    await page.getByRole('button', { name: 'Inspect' }).click()
+    await page.frameLocator('iframe').getByRole('heading', { name: 'Service migration' }).click()
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
+    await page.setViewportSize({ width: 320, height: 260 })
+    await page.getByRole('textbox', { name: 'Comment' }).fill(comment)
+    await page.keyboard.press('Tab')
+    const post = page.getByRole('button', { name: 'Post comment' })
+    await expect(post).toBeFocused()
+    await expect(post).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.locator('#inbox-drawer').evaluate(drawer => drawer.scrollTop)).toBeGreaterThan(0)
+
+    await page.keyboard.press('Enter')
+    const drawer = page.getByRole('complementary', { name: 'Service migration' })
+    const heading = drawer.getByRole('heading', { name: 'Service migration' })
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport({ ratio: 1 })
+    await expect(drawer.getByRole('button', { name: 'Back to inbox' })).toBeInViewport({ ratio: 1 })
+  } finally {
+    review.dispose()
+  }
+})
+
 test.describe('touch review', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 

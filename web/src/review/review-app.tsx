@@ -37,6 +37,7 @@ export function ReviewApp() {
   const mutation = useRef(false)
   const shell = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
+  const drawerElement = useRef<HTMLElement>(null)
   const inspectButton = useRef<HTMLButtonElement>(null)
   const expandButton = useRef<HTMLButtonElement>(null)
   const threadsButton = useRef<HTMLButtonElement>(null)
@@ -142,6 +143,7 @@ export function ReviewApp() {
     const previous = priorView.current
     priorView.current = view
     if (previous === view) return
+    if (drawerElement.current) drawerElement.current.scrollTop = 0
     if (view.page === 'list') {
       if (list.current) list.current.scrollTop = listScroll.current
       const row = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[data-thread-row]') ?? [])
@@ -425,7 +427,7 @@ export function ReviewApp() {
             preview.changeMode('browse', false)
             setView({ page: 'compose' })
           }} />
-        {pane && <ThreadPanel pane={pane} size={size} headingRef={heading} geometry={preview.geometry}
+        {pane && <ThreadPanel pane={pane} size={size} drawerRef={drawerElement} headingRef={heading} geometry={preview.geometry}
           canWrite={canWrite} onBack={goBack} onClose={closeDrawer} onSize={setSize} />}
       </div>
     </div>
