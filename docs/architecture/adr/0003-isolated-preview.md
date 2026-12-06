@@ -4,7 +4,7 @@
 
 ## Context
 
-Artifacts can include active JavaScript. Review actions need a trusted surface, and opening a thread must leave the artifact’s state intact. The initial POC revealed the cost of using a normal click to reveal a target. [Gap review](../../researches/architecture-review.md)
+Artifacts can include active JavaScript. Review actions need a trusted surface, and opening a thread must leave the artifact’s state intact. The first review prototype used a synthetic click to reveal a target. Reopening a thread could run the same action as clicking the artifact’s control.
 
 ## Decision
 

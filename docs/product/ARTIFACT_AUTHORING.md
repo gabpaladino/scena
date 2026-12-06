@@ -19,6 +19,12 @@ The copy belongs to the author. The agent can rewrite the entire DOM, styles, sc
 
 An authored anchor is an optional promise about one target. Keep its ID when the element moves or its wording changes and it still means the same thing. Use a fresh ID for a different target. Retire IDs when their target goes away. Reviewers can also select ordinary elements and passages of text in Inspect mode. [Selection behavior](REVIEW_UI.md) · [Anchor resolution](../architecture/README.md#comment-anchors)
 
+## Portable output
+
+We built the same migration memo and rollout simulator in standalone HTML and Astro. Both versions passed desktop and mobile Chromium checks. Both simulators worked as offline copies and accepted a comment on the health gate in the first review prototype.
+
+Astro’s default build loaded a separate stylesheet. The simulator lost its styling when we copied the HTML alone. Inlining the CSS and script produced a portable file. The compared layouts differed and we did not measure comparable authoring effort. We ship standalone HTML starters so authors can edit and open them without a build step. Authors who use a generator can verify the export by opening a copy of the HTML offline.
+
 ## What the skill teaches
 
 The skill’s main instructions should fit on a short read. They should help an agent make the following decisions.
@@ -39,4 +45,8 @@ The skill’s main instructions should fit on a short read. They should help an 
 | Mockups and interaction | The reader needs to try a flow, change inputs, or step through an explanation. |
 | Review and revisions | The author refers to a thread, asks for changes, or has an artifact with existing anchors. |
 
-Keep the CLI commands and the authoring workflow in the main skill. Put examples, checklists by artifact type, and review edge cases in the linked references. The starter files belong with the skill assets when we package it. [Research and evaluation ideas](../researches/artifact-authoring.md)
+Keep the CLI commands and the authoring workflow in the main skill. Put examples, checklists by artifact type, and review edge cases in the linked references. The package ships the starter files with the skill assets.
+
+## Evaluating changes to the skill
+
+Compare freeform authoring, a starter alone, and a starter with the proposed guidance. Reuse the same model, prompt, source material, and tool budget. Check whether the reader can complete the main task, whether the file works offline and at phone widths, and whether the agent can act on one thread while preserving surrounding content.

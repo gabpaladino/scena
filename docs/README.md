@@ -11,9 +11,7 @@
 | [Review interface](product/REVIEW_UI.md) | Inspect mode, element and text selection, and a visual direction for the app. |
 | [Architecture](architecture/README.md) | The stack, preview boundary, comment anchors, and the three deployment modes. |
 | [Architecture decisions](architecture/adr/README.md) | Accepted decisions and the reasoning behind them. |
-| [Artifact authoring research](researches/artifact-authoring.md) | References, lessons from the POCs, and ways to evaluate the skill. |
-| [Architecture gap review](researches/architecture-review.md) | Astra’s critique, failure cases, and proposed release checks. |
 
-The [interactive architecture proposal](architecture/index.html) gives a shorter walkthrough for browsing on a phone. The [UI POC notes](../poc-ui/README.md) keep the examples and measurements from the authoring comparison.
+The [interactive architecture proposal](architecture/index.html) gives a shorter walkthrough for browsing on a phone.
 
 The [color studies](architecture/visual/index.html) and [review mockups](architecture/visual/mockups.html) open with Linen, the selected palette. The other palettes remain available for comparison.

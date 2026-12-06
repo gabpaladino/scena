@@ -65,8 +65,6 @@ Treat a review as having one server responsible for its state. The same preview,
 
 ## Evidence and open work
 
-The Rust POC demonstrated live file updates, draft preservation, comment storage, agent-readable JSON, moved and removed explicit anchors, and offline copies. Port forwarding let a reviewer reach that prototype from another device. The [authoring POCs](../../poc-ui/README.md) exercised direct HTML and generated HTML against the same preview.
-
 The installed skill and CLI passed a real two-conversation Codex walkthrough. Chromium covered general element and text picking. The implementation record captures the operator review and the remaining Safari device checks. Invite redemption, remote publishing, and team permissions belong to later milestones. [Roadmap](../product/ROADMAP.md)
 
 See the [accepted decisions](adr/README.md) and the [local review implementation](../delivery/local-review/IMPLEMENTATION.md).

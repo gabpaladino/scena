@@ -23,7 +23,7 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/$package"/{bin,skills,fixtures}
 install -m 755 "$binary" "$stage/$package/bin/scena"
 cp -R skills/scena "$stage/$package/skills/"
-install -m 644 poc/proposal.html "$stage/$package/fixtures/proposal.html"
+install -m 644 tests/fixtures/proposal.html "$stage/$package/fixtures/proposal.html"
 install -m 644 INSTALL.md "$stage/$package/INSTALL.md"
 find "$stage/$package" -type d -exec chmod 755 {} +
 find "$stage/$package/skills" -type f -exec chmod 644 {} +

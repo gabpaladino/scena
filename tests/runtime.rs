@@ -43,7 +43,7 @@ impl Profile {
     }
     fn fixture(&self) -> PathBuf {
         let path = self.dir.path().join("index.html");
-        fs::write(&path, include_str!("../poc/proposal.html")).unwrap();
+        fs::write(&path, include_str!("fixtures/proposal.html")).unwrap();
         path
     }
 }
@@ -236,11 +236,11 @@ fn detached_handoff_and_delivery() {
     }
     assert_eq!(
         html.replace(include_str!("../src/preview-bridge.html"), ""),
-        include_str!("../poc/proposal.html")
+        include_str!("fixtures/proposal.html")
     );
     assert_eq!(
         fs::read_to_string(source).unwrap(),
-        include_str!("../poc/proposal.html")
+        include_str!("fixtures/proposal.html")
     );
     assert_eq!(
         fs::metadata(p.record()).unwrap().permissions().mode() & 0o077,
@@ -714,7 +714,7 @@ fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
     let parent = native.join("nested");
     fs::create_dir_all(&parent).unwrap();
     let source = parent.join("index.html");
-    let html = include_str!("../poc/proposal.html");
+    let html = include_str!("fixtures/proposal.html");
     fs::write(&source, html).unwrap();
     let alias = p.dir.path().join("proposal-link");
     std::os::unix::fs::symlink(source.strip_prefix(p.dir.path()).unwrap(), &alias).unwrap();

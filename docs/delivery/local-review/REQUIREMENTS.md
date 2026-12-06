@@ -40,7 +40,7 @@ The supported profile gives reviewers access to rendered elements and text expos
 
 **B. General Inspect.** Use the same workflow on a second artifact with unmarked elements and text spanning nested elements. Test a moved target, a removed target, two plausible matches, a stale draft, and a control whose label or context changes without a file save. Inspect and jumping to a thread must leave the control’s state intact. Use Chromium for repeatable local checks and a real iOS Safari run for touch, text handles, scrolling, and the software keyboard.
 
-Use the two checks as separate checkpoints. The local delivery is complete when both pass. Record human validation separately from automated runs. [Gap review](../../researches/architecture-review.md)
+Use the two checks as separate checkpoints. The local delivery is complete when both pass. Record human validation separately from automated runs.
 
 ## Following milestones
 

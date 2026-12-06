@@ -4,7 +4,7 @@
 
 The Scena 0.1.0 Linux archive contains the release executable with the review shell embedded,
 the Codex skill with two editable HTML starters, and the standalone Cutover fixture.
-The fixture at `fixtures/proposal.html` is a byte-for-byte copy of `poc/proposal.html`.
+The archive copies the [Cutover fixture](../../../tests/fixtures/proposal.html) to `fixtures/proposal.html`.
 The package was built and tested on native x86-64 Linux. It supports authored anchors,
 ordinary rendered elements, and native text ranges. Review state persists across owner
 restarts. The local run closed after the installed workflow, Chromium suite, and operator review.
@@ -393,7 +393,7 @@ suite copies its fixtures into a temporary directory and uses an isolated owner 
 | [Light document](../../../skills/scena/assets/document/index.html) and [dark simulator](../../../skills/scena/assets/interactive/index.html) | Both kept their colors and fonts. At 1280 × 800 and 390 × 844 the shell fit horizontally and showed both outline strokes. Enter confirmed the pick. The panel left room for the outline and provided scroll access to the composer. Tab reached the review and panel controls. Escape focused Browse, and closing the panel focused Threads. |
 | Same starters with page zoom and reduced motion | Chromium's Appearance settings set Page zoom to 200% at 1280 × 800. The suite checked a 640 × 400 CSS viewport, device pixel ratio 2, and visual viewport scale 1. The panel, draft, and review controls remained reachable. The suite also reduced the 390 × 844 viewport to 390 × 440 while the editor retained focus. The reveal path used instant scrolling under the reduced-motion preference. |
 | [Unmarked rollout checks](../../../tests/fixtures/unmarked.html) | At 390 × 844, a tap picked a target. Scrolling and canceling a tap kept the pick. A native drag across inline nodes produced separate line outlines and the saved quote. The attached range stayed visible after closing and reopening Threads. |
-| [Cutover](../../../poc/proposal.html), [P4 Cutover fixture](../../../tests/fixtures/cutover.html), and the P4 generated cases | A source replacement kept the draft, disabled posting with the stale pick, and let a fresh pick post once. Retrying an unconfirmed write kept one thread. Reveal covered Attached, Target hidden, Needs review, and Target removed while retaining the original evidence. |
+| [Cutover](../../../tests/fixtures/proposal.html), [P4 Cutover fixture](../../../tests/fixtures/cutover.html), and the P4 generated cases | A source replacement kept the draft, disabled posting with the stale pick, and let a fresh pick post once. Retrying an unconfirmed write kept one thread. Reveal covered Attached, Target hidden, Needs review, and Target removed while retaining the original evidence. |
 | Generated `long-resource.html` | A startup fetch produced a 180-character resource name. It wrapped at 390 × 844. Reload made a new preview request, Close removed the frame, and Reload opened it again. |
 
 #### Prepared artifacts

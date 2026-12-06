@@ -9,11 +9,9 @@ src/                  Rust CLI, service, preview, and persistence
 web/                  React, TypeScript, Vite, and Linen styles
 skills/scena/         Skill, short references, and copyable starters
 tests/                Service fixtures and browser review tests
-poc/                  Evidence from the first review prototype
-poc-ui/               Evidence from the authoring comparison
 ```
 
-Start with one production Cargo package. Keep the service, preview, and storage boundaries in modules. The existing POCs give us fixtures and evidence to consult while building the production entry points.
+Start with one production Cargo package. Keep the service, preview, and storage boundaries in modules.
 
 ## Installation and local commands
 

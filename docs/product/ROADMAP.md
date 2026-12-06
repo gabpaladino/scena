@@ -21,11 +21,15 @@ Give the author a revocable invite for a single review. A peer opens the link in
 
 This milestone is ready when a peer can comment, see the agent’s next edit, and reopen their thread. The author can revoke the invite. A browser can keep checking for updates over HTTP when the tunnel cannot carry an event stream.
 
+Verify that comments refresh when the HTML stays the same. Test reconnect and conditional polling, invite redemption over HTTPS, and revocation of active sessions and streams. Guest responses must omit the author’s local paths.
+
 ## 3. Publish to a team instance
 
 Let a team run the same review service with accounts, workspace roles, and persistent storage. The author publishes an immutable revision from their workspace. The team instance owns the published revisions and shared threads for that review. Start with SQLite and a local volume on one server.
 
 This milestone is ready when peers can open the review and comment with the author offline. The author can publish a new revision to the same review, and the team can export the artifact files.
+
+Decide whether publishing an existing local review imports its threads and original target references. Define access roles, storage quotas, and backup and restore for the database and snapshots.
 
 ## Later candidates
 

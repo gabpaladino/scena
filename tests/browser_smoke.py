@@ -1377,7 +1377,7 @@ def main():
         if not (skill / "SKILL.md").is_file() or not fixture.is_file():
             parser.error("SKILL_DIR must contain SKILL.md and PROPOSAL must be a file")
     else:
-        binary, fixture = ROOT / "target/debug/scena", ROOT / "poc/proposal.html"
+        binary, fixture = ROOT / "target/debug/scena", ROOT / "tests/fixtures/proposal.html"
 
     with tempfile.TemporaryDirectory() as temp:
         env = dict(os.environ, XDG_RUNTIME_DIR=temp + "/runtime", XDG_STATE_HOME=temp + "/state #private")

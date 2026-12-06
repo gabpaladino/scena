@@ -4,7 +4,7 @@
 
 ## Context
 
-Authors need to keep, copy, and run an artifact outside Scena. The artifact range includes documents, clickable explanations, mockups, and small interactive tools. The authoring POCs showed these can share a browser preview. [POC results](../../../poc-ui/README.md)
+Authors need to keep, copy, and run an artifact outside Scena. The artifact range includes documents, clickable explanations, mockups, and small interactive tools. Standalone HTML and Astro output both worked in the same review preview. [Authoring comparison](../../product/ARTIFACT_AUTHORING.md#portable-output)
 
 ## Decision
 
