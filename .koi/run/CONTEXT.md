@@ -107,6 +107,7 @@ Record checkpoint A from the real Codex CLI and browser flow. The orchestrator o
 - **Push policy** Keep commits local. Do not push.
 - **Human approval** Continue from A after the orchestrator verifies real Codex CLI and browser evidence. Pause at B for the tester’s device result and approval.
 - **Scope** Keep the initial documentation and POCs as evidence. Update the owning document when implementation changes an accepted decision.
+- **Review state** Treat board state changes written by Yokai as workflow metadata. Seal only once product checks and blocking review findings assigned to the phase are resolved. Record any transferred finding against the receiving phase and its acceptance.
 
 ## Code style & commits
 

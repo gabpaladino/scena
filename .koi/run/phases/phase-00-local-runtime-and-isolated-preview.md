@@ -22,6 +22,8 @@ The browser smoke ran `target/debug/scena open --no-browser poc/proposal.html` w
 
 The frame inherited the emulated dark preference. Opening the preview URL directly showed the instruction to open the review. A fixture that blocked the bridge showed **Preview did not respond** with Reload and Close. Close removed the frame.
 
+The recovery step sealed P0 after the green sensors and recorded Chromium smoke. The last judge still flagged later frame loads, native Linux source paths, and embedded favicons. The board tracks them in P1 and P2. P5 owns the narrow viewport status wrapping check.
+
 ## Goal & scope
 
 An author runs `scena open`, exits the terminal, and uses the printed URL to interact with the artifact in Browse. One private owner process serves both the compiled shell and an isolated preview of the accepted HTML.
