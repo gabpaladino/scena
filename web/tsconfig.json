@@ -7,10 +7,9 @@
     "jsx": "react-jsx",
     "noEmit": true,
     "strict": true,
-    "allowJs": true,
-    "checkJs": true,
+    "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "e2e", "playwright.config.ts", "vite.config.ts"]
 }

@@ -1,0 +1,81 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+
+@custom-variant narrow (@media (max-width: 48rem));
+
+@theme inline {
+  --color-frame: var(--linen-frame);
+  --color-panel: var(--linen-panel);
+  --color-canvas: var(--linen-canvas);
+  --color-border: var(--linen-border);
+  --color-ink: var(--linen-text);
+  --color-muted: var(--linen-muted);
+  --color-action: var(--linen-action);
+  --color-action-bg: var(--linen-action-bg);
+  --color-on-action: var(--linen-on-action);
+  --color-selection: var(--linen-selection);
+  --color-success: var(--linen-success);
+  --color-warning: var(--linen-warning);
+  --shadow-lift: var(--linen-lift);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    font: 1rem/1.4 system-ui, sans-serif;
+    --linen-frame: #eeece4;
+    --linen-panel: #faf8f1;
+    --linen-canvas: #fff;
+    --linen-border: #d3cdbf;
+    --linen-text: #292b24;
+    --linen-muted: #555849;
+    --linen-action: #2c624a;
+    --linen-action-bg: #e1eee5;
+    --linen-on-action: #fff;
+    --linen-selection: #648c65;
+    --linen-success: #296044;
+    --linen-warning: #855023;
+    --linen-lift: 0 4px 16px #302b2020;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --linen-frame: #20231e;
+      --linen-panel: #2b3128;
+      --linen-canvas: #171d17;
+      --linen-border: #535c4c;
+      --linen-text: #f4f5ed;
+      --linen-muted: #c2cbbd;
+      --linen-action: #b6d8ac;
+      --linen-action-bg: #3b523b;
+      --linen-on-action: #162819;
+      --linen-selection: #92c28d;
+      --linen-success: #b3d6ad;
+      --linen-warning: #f0c38b;
+      --linen-lift: 0 4px 16px #10150d64;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--linen-text); background: var(--linen-frame); }
+  button { font: inherit; }
+  :focus-visible { outline: 2px solid var(--linen-action); outline-offset: 2px; }
+}
+
+@utility review-layout {
+  --shell-height: 100dvh;
+  height: var(--shell-height);
+  display: grid;
+  grid-template: "canvas" minmax(96px, 1fr) "footer" auto / minmax(0, 1fr);
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+
+  &[data-open] {
+    grid-template: "canvas threads" minmax(96px, 1fr) "footer threads" auto / minmax(0, 1fr) auto;
+    @variant narrow {
+      grid-template: "canvas" minmax(96px, 1fr) "threads" auto "footer" auto / minmax(0, 1fr);
+    }
+  }
+}

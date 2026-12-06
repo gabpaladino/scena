@@ -83,9 +83,9 @@ follow the selection.
 ## QA in this checkout
 
 Use [`$scena-qa`](.agents/skills/scena-qa/SKILL.md) from the repository root to
-generate an artifact and test it in a browser. [`$scena`](.agents/skills/scena/SKILL.md)
-is already available as a project skill. The package uses the same skill through
-the `skills/scena` symlink.
+generate an artifact and open its authorized HTTP review URL in Playwright MCP.
+[`$scena`](.agents/skills/scena/SKILL.md) is already available as a project skill.
+The package uses the same skill through the `skills/scena` symlink.
 
 Scena leaves the source HTML where you created it. It stores review state in
 `SCENA_PROFILE`, or in `$XDG_STATE_HOME/scena` when that variable is an absolute
@@ -98,10 +98,21 @@ QA puts artifacts, a private profile, and browser evidence under an ignored
 Keep the run if you need to reopen the review or inspect its evidence. A new run
 and a fresh browser context reset both Scena and browser state.
 
-## Architecture and review mockups
+## Browser smoke test
 
-To browse the interactive architecture and visual studies, serve the architecture folder and open `http://127.0.0.1:8100/` or `http://127.0.0.1:8100/visual/`.
+Run from the repository root. The test opens the built Scena binary's `file://`
+launcher with a fresh profile. It checks browsing, posting a comment from Inspect,
+and revealing its target.
 
 ```sh
-python3 -m http.server 8100 --bind 127.0.0.1 --directory docs/architecture
+npm --prefix web ci
+npm --prefix web exec -- playwright install chromium
+npm --prefix web run build
+cargo build --locked --target-dir target
+npm --prefix web run test:e2e
 ```
+
+## Architecture and review mockups
+
+Open `docs/architecture/index.html` or `docs/architecture/visual/index.html`
+directly in your browser.
