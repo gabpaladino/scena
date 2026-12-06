@@ -4,7 +4,8 @@ import type { ReactNode, Ref } from 'react'
 import { targetStates } from '../preview/use-preview-bridge'
 import type { TargetGeometry } from '../preview/preview-protocol'
 import { menuItem, menuPopup } from '../review/review-toolbar'
-import type { Snapshot, Thread } from '../review/use-review'
+import { actorRoles } from '../review/use-review'
+import type { Actor, Snapshot, Thread } from '../review/use-review'
 import { buttonClass, Icon, IconButton, ReviewButton } from '../ui/review-controls'
 import { CommentComposer, pickPrompt, targetName } from './comment-composer'
 import type { Pick, useCommentComposer } from './comment-composer'
@@ -71,11 +72,14 @@ export function ThreadPanel({ pane, size, headingRef, geometry, canWrite, onBack
       {pane.page !== 'list' && <IconButton icon="left"
         label={pane.page === 'replace' ? 'Back to conversation' : 'Back to inbox'}
         className="-ml-[5px] mr-0.5" onClick={onBack} />}
-      <h1 ref={headingRef} id="inbox-title" tabIndex={-1}
-        className="m-0 line-clamp-2 flex-1 text-[.9375rem] leading-[1.22] tracking-[-.025em] outline-none">
+      <h1 ref={headingRef} id="inbox-title" tabIndex={-1} title={title}
+        className="m-0 line-clamp-2 min-w-0 flex-1 [overflow-wrap:normal] text-[.9375rem] leading-[1.22] tracking-[-.025em] outline-none">
         {title}
       </h1>
-      {pane.page === 'conversation' && <ThreadActions {...pane} canWrite={canWrite} />}
+      {pane.page === 'conversation' && <>
+        <ResolveButton thread={pane.thread} pending={pane.pending} onClick={pane.onLifecycle} />
+        <ThreadActions {...pane} canWrite={canWrite} />
+      </>}
       <IconButton className="hidden phone:inline-flex" icon={size === 'expanded' ? 'down' : 'up'}
         label={size === 'expanded' ? 'Show less of the inbox' : 'Expand inbox'}
         onClick={() => onSize(size === 'expanded' ? 'medium' : 'expanded')} />
@@ -139,7 +143,17 @@ function InboxList({ filter, query, threads, scrollRef, onFilter, onQuery, onOpe
   </div>
 }
 
-function ThreadActions({ thread, review, pending, canWrite, canReplace, onCopy, onReveal, onReplace, onLifecycle }:
+function ResolveButton({ thread, pending, onClick }: { thread: Thread, pending: boolean, onClick: () => void }) {
+  const resolved = thread.lifecycle === 'resolved'
+  const label = resolved ? 'Reopen' : 'Resolve'
+  return <ReviewButton aria-label={label} title={label} disabled={pending} onClick={onClick}
+    className="inline-flex shrink-0 items-center justify-center gap-1 px-1.5 text-[.8125rem] font-medium">
+    <Icon name={resolved ? 'reopen' : 'check'} />
+    <span className="max-[350px]:sr-only">{label}</span>
+  </ReviewButton>
+}
+
+function ThreadActions({ thread, review, canWrite, canReplace, onCopy, onReveal, onReplace }:
   Extract<Pane, { page: 'conversation' }> & { canWrite: boolean }) {
   return <Menu.Root>
     <Menu.Trigger className={buttonClass + ' inline-flex items-center justify-center px-0'} aria-label="Thread actions">
@@ -150,12 +164,9 @@ function ThreadActions({ thread, review, pending, canWrite, canReplace, onCopy, 
         <Menu.Popup className={menuPopup}>
           <Menu.Item className={menuItem} onClick={onReveal}>Show on artifact</Menu.Item>
           <Menu.Item className={menuItem} onClick={() => onCopy(review.review + '/' + thread.thread)}>Copy reference</Menu.Item>
-          {canWrite && <>
+          {canWrite &&
             <Menu.Item className={menuItem} disabled={!canReplace} onClick={onReplace}>Replace attachment</Menu.Item>
-            <Menu.Item className={menuItem} disabled={pending} onClick={onLifecycle}>
-              {thread.lifecycle === 'open' ? 'Resolve' : 'Reopen'}
-            </Menu.Item>
-          </>}
+          }
         </Menu.Popup>
       </Menu.Positioner>
     </Menu.Portal>
@@ -171,14 +182,16 @@ function Conversation({ thread, review, replies, canWrite, attachment, manualRef
         <blockquote className="mx-0 mt-0 mb-2 text-[.8125rem] text-muted">“{original.quote}”</blockquote>}
       {attachment && !attachment.box && attachment.status !== 'attached' &&
         <p className="my-1 text-xs text-muted">{targetStates[attachment.status]}</p>}
-      {thread.lifecycle === 'resolved' && <p className="my-1 text-xs text-muted">Resolved</p>}
+      {thread.lifecycle === 'resolved' && <p className="my-1 text-xs text-muted">
+        {thread.status_actor ? `Resolved by ${thread.status_actor.name || actorRoles[thread.status_actor.role]}` : 'Resolved'}
+      </p>}
       {manualReference && <label className="mb-2 grid gap-1 text-xs">Thread reference
         <input className="min-h-11 w-full rounded-[6px] border border-solid border-border bg-field p-2 text-base"
           readOnly value={review.review + '/' + thread.thread} onFocus={event => event.currentTarget.select()} />
       </label>}
       <article aria-label="Conversation" className="my-2.5">
-        <Message body={thread.body} date={thread.created_at} />
-        {thread.replies.map(reply => <Message key={reply.id} body={reply.body} date={reply.created_at} reply />)}
+        <Message body={thread.body} date={thread.created_at} actor={thread.actor} />
+        {thread.replies.map(reply => <Message key={reply.id} body={reply.body} date={reply.created_at} actor={reply.actor} reply />)}
       </article>
     </div>
     {canWrite && <ReplyComposer thread={thread.thread} composer={replies} />}
@@ -187,14 +200,19 @@ function Conversation({ thread, review, replies, canWrite, attachment, manualRef
 
 const displayDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-function Message({ body, date, reply = false }: { body: string, date: string, reply?: boolean }) {
+function Message({ body, date, actor, reply = false }: { body: string, date: string, actor?: Actor, reply?: boolean }) {
   const timestamp = new Date(date)
+  const role = actorRoles[actor?.role ?? 'reviewer']
+  const name = actor?.name || role
   return <div className="mb-2.5 grid grid-cols-[auto_minmax(0,1fr)] gap-[9px] last:mb-0">
     <span aria-hidden="true" className={'grid size-[30px] place-items-center rounded-full text-[.6875rem] font-bold text-action ' +
-      (reply ? 'bg-avatar-alt' : 'bg-avatar')}>R</span>
+      (reply ? 'bg-avatar-alt' : 'bg-avatar')}>{Array.from(name)[0]?.toUpperCase()}</span>
     <div>
       <header className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <strong className="text-[.8125rem]">Reviewer</strong>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <strong className="text-[.8125rem]">{name}</strong>
+          {actor?.name && <span className="text-[.6875rem] text-muted">{role}</span>}
+        </div>
         {Number.isFinite(timestamp.valueOf()) && <time dateTime={date} className="text-[.6875rem] whitespace-nowrap text-muted">
           {displayDate.format(timestamp)}
         </time>}

@@ -561,6 +561,323 @@ fn review_headers(p: &Profile, source: &Path) -> String {
     format!("Content-Type: application/json\r\nAuthorization: Bearer {capability}\r\n")
 }
 
+fn post_json(host: &str, route: &str, headers: &str, body: &Value, status: u16) -> Value {
+    let (head, body) = request_body(host, "POST", route, host, headers, &body.to_string());
+    assert!(
+        head.starts_with(&format!("HTTP/1.1 {status} ")),
+        "{head}\n{body}"
+    );
+    if status == 200 {
+        serde_json::from_str(&body).unwrap()
+    } else {
+        Value::Null
+    }
+}
+
+#[test]
+fn reader_lifecycle_requires_exact_origin_and_records_each_transition() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, path) = url(p.open(&source));
+    let other_source = source.with_file_name("other.html");
+    fs::copy(&source, &other_source).unwrap();
+    let (_, other) = url(p.open(&other_source));
+    let author = review_headers(&p, &source);
+    let reader = format!("Content-Type: application/json\r\nOrigin: http://{host}\r\n");
+    let route = format!("/api{path}/threads");
+    let revision = snapshot(&host, &path)["revision"].clone();
+    let input = json!({"attempt":uuid::Uuid::new_v4().to_string(), "revision":revision,
+        "body":"Check the rollback.", "target":{"anchor":"cutover",
+        "label":"2. Cut over","quote":"2. Cut over","before":"","after":"","truncated":false}});
+    post_json(&host, &route, &reader, &input, 401);
+    let created = post_json(&host, &route, &author, &input, 200);
+    assert!(created.get("status_actor").is_none());
+    assert_eq!(created["status_version"], 0);
+    let thread = created["thread"].as_str().unwrap();
+    let route = format!("{route}/{thread}");
+    let resolve = format!("{route}/resolve");
+    let reopen = format!("{route}/reopen");
+    let before = snapshot(&host, &path);
+    let version = before["version"].as_i64().unwrap();
+    for (headers, status) in [
+        ("Content-Type: application/json\r\n".to_owned(), 401),
+        ("Origin: null\r\n".to_owned(), 403),
+        ("Origin: http://foreign.invalid\r\n".to_owned(), 403),
+        (format!("{reader}Origin: http://{host}\r\n"), 401),
+        (format!("{reader}Authorization: Bearer invalid\r\n"), 401),
+        (
+            format!("{reader}{author}Authorization: Bearer invalid\r\n"),
+            401,
+        ),
+    ] {
+        post_json(&host, &resolve, &headers, &json!({}), status);
+        post_json(&host, &reopen, &headers, &json!({}), status);
+    }
+    post_json(
+        &host,
+        &format!("/api{other}/threads/{thread}/resolve"),
+        &reader,
+        &json!({}),
+        404,
+    );
+    for (action, body) in [
+        (
+            "attach",
+            json!({"revision":revision,"target":input["target"]}),
+        ),
+        (
+            "replies",
+            json!({"attempt":uuid::Uuid::new_v4().to_string(),"body":"Reply."}),
+        ),
+    ] {
+        post_json(&host, &format!("{route}/{action}"), &reader, &body, 401);
+    }
+    post_json(&host, &resolve, &reader, &json!({"role":"author"}), 400);
+    post_json(&host, &resolve, &reader, &json!({"name":"\nMarcos"}), 400);
+    assert_eq!(snapshot(&host, &path), before);
+
+    let resolved = post_json(&host, &resolve, &reader, &json!({"name":"  Marcos  "}), 200);
+    assert_eq!(resolved["lifecycle"], "resolved");
+    assert_eq!(
+        resolved["status_actor"],
+        json!({"role":"reviewer","name":"Marcos"})
+    );
+    assert_eq!(resolved["changed"], true);
+    assert_eq!(resolved["status_version"], 1);
+    assert_eq!(snapshot(&host, &path)["version"], version + 1);
+    let mut expected_no_change = resolved.clone();
+    expected_no_change["changed"] = json!(false);
+    assert_eq!(
+        post_json(&host, &resolve, &author, &json!({"name":"Different"}), 200),
+        expected_no_change
+    );
+    assert_eq!(snapshot(&host, &path)["version"], version + 1);
+
+    let reopened = post_json(
+        &host,
+        &reopen,
+        &reader,
+        &json!({"if_status_version":1}),
+        200,
+    );
+    assert_eq!(reopened["lifecycle"], "open");
+    assert_eq!(reopened["status_actor"], json!({"role":"reviewer"}));
+    assert_eq!(reopened["changed"], true);
+    assert_eq!(reopened["status_version"], 2);
+    assert_eq!(snapshot(&host, &path)["version"], version + 2);
+    let (head, body) = request(&host, "POST", &resolve, &host, &author);
+    assert!(head.starts_with("HTTP/1.1 200"));
+    let resolved_by_author: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(resolved_by_author["status_actor"], json!({"role":"author"}));
+    assert_eq!(resolved_by_author["status_version"], 3);
+    let newer = snapshot(&host, &path);
+    assert_eq!(newer["version"], version + 3);
+    for action in [&resolve, &reopen] {
+        post_json(
+            &host,
+            action,
+            &reader,
+            &json!({"if_status_version":1,"name":"Stale reader"}),
+            409,
+        );
+    }
+    assert_eq!(snapshot(&host, &path), newer);
+    let reopened = post_json(
+        &host,
+        &reopen,
+        &reader,
+        &json!({"if_status_version":3,"name":"Marcos"}),
+        200,
+    );
+    assert_eq!(reopened["lifecycle"], "open");
+    assert_eq!(reopened["status_version"], 4);
+    assert_eq!(
+        reopened["status_actor"],
+        json!({"role":"reviewer","name":"Marcos"})
+    );
+    assert_eq!(snapshot(&host, &path)["version"], version + 4);
+}
+
+#[test]
+fn agent_commands_bind_roles_scope_and_retries_to_the_verified_owner() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, path) = url(p.open(&source));
+    let author = review_headers(&p, &source);
+    let review = path.strip_prefix("/reviews/").unwrap();
+    let route = format!("/api{path}/threads");
+    let revision = snapshot(&host, &path)["revision"].clone();
+    let name = "🦀".repeat(80);
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let mut input = json!({"attempt":attempt,"revision":revision,"body":"Author's note.",
+        "target":{"anchor":"cutover","label":"2. Cut over","quote":"2. Cut over",
+        "before":"","after":"","truncated":false},"name":format!(" {name} ")});
+    for (field, value, status) in [
+        ("role", json!("agent"), 422),
+        ("actor", json!({"role":"agent"}), 422),
+        ("name", json!("🦀".repeat(81)), 400),
+        ("name", json!("Title\u{85}"), 400),
+    ] {
+        let mut invalid = input.clone();
+        invalid[field] = value;
+        post_json(&host, &route, &author, &invalid, status);
+    }
+    let author_comment = post_json(&host, &route, &author, &input, 200);
+    assert_eq!(
+        author_comment["actor"],
+        json!({"role":"author","name":name})
+    );
+    input["name"] = json!(name);
+    assert_eq!(
+        post_json(&host, &route, &author, &input, 200),
+        author_comment
+    );
+    input["name"] = json!("Different");
+    post_json(&host, &route, &author, &input, 422);
+
+    let cli = |args: &[&str]| p.cmd().arg("threads").args(args).output().unwrap();
+    let parse = |output: Output| -> Value {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let create = |body| {
+        cli(&[
+            "comment",
+            review,
+            "--anchor",
+            "cutover",
+            "--body",
+            body,
+            "--attempt",
+            &attempt,
+        ])
+    };
+    assert!(!create("Author's note.").status.success());
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let create = || {
+        cli(&[
+            "comment",
+            review,
+            "--anchor",
+            "cutover",
+            "--body",
+            "Agent's note.",
+            "--attempt",
+            &attempt,
+        ])
+    };
+    post_json(
+        &host,
+        &format!("/owner/reviews/{review}/threads"),
+        &author,
+        &json!({"attempt":attempt,"anchor":"cutover","body":"Agent's note."}),
+        401,
+    );
+    let agent_comment = parse(create());
+    assert_eq!(agent_comment["actor"], json!({"role":"agent"}));
+    assert_eq!(agent_comment["revision"], revision);
+    assert_eq!(agent_comment["original_target"]["anchor"], "cutover");
+    assert_eq!(agent_comment["original_target"]["incomplete"], true);
+    assert_eq!(agent_comment["original_target"]["quote"], "");
+    assert_eq!(parse(create()), agent_comment);
+
+    replace(
+        &source,
+        format!("{}<!-- next -->", include_str!("fixtures/proposal.html")),
+    );
+    let after = wait_snapshot(&host, &path, |s| s["revision"] != revision);
+    assert_eq!(parse(create()), agent_comment);
+    assert_eq!(snapshot(&host, &path), after);
+    let thread = agent_comment["thread"].as_str().unwrap();
+    let reference = format!("{review}/{thread}");
+    let lookup = parse(show(&p, &reference));
+    assert_eq!(lookup["actor"], agent_comment["actor"]);
+    assert_eq!(lookup["current_target_status"], "unavailable");
+    post_json(
+        &host,
+        &format!("{route}/{thread}/resolve"),
+        &author,
+        &json!({"name":"Author"}),
+        200,
+    );
+
+    let reply = || {
+        cli(&[
+            "reply",
+            &reference,
+            "--body",
+            "Agent's reply.",
+            "--attempt",
+            &attempt,
+        ])
+    };
+    let reply_route = format!("{route}/{thread}/replies");
+    let input = json!({"attempt":attempt,"body":"Agent's reply.","role":"agent"});
+    post_json(&host, &reply_route, &author, &input, 400);
+    post_json(
+        &host,
+        &format!("/owner/threads/{reference}/replies"),
+        &author,
+        &json!({"attempt":attempt,"body":"Agent's reply."}),
+        401,
+    );
+    let agent_reply = parse(reply());
+    assert_eq!(agent_reply["actor"], json!({"role":"agent"}));
+    assert_eq!(parse(reply()), agent_reply);
+    post_json(
+        &host,
+        &reply_route,
+        &author,
+        &json!({"attempt":attempt,"body":"Agent's reply."}),
+        422,
+    );
+
+    let other_source = source.with_file_name("other.html");
+    fs::copy(&source, &other_source).unwrap();
+    let (_, other) = url(p.open(&other_source));
+    let other_review = other.strip_prefix("/reviews/").unwrap();
+    let foreign_reference = format!("{other_review}/{thread}");
+    assert!(
+        !cli(&["reply", &foreign_reference, "--body", "Wrong review."])
+            .status
+            .success()
+    );
+
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let author_reply = post_json(
+        &host,
+        &reply_route,
+        &author,
+        &json!({"attempt":attempt,"body":"Author's reply.","name":" Test reviewer "}),
+        200,
+    );
+    assert_eq!(
+        author_reply["actor"],
+        json!({"role":"author","name":"Test reviewer"})
+    );
+    let final_snapshot = snapshot(&host, &path);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    let (host, restored_path) = url(p.open(&source));
+    assert_eq!(restored_path, path);
+    assert_eq!(snapshot(&host, &path)["threads"], final_snapshot["threads"]);
+    let lookup = parse(show(&p, &reference));
+    assert_eq!(lookup["actor"], json!({"role":"agent"}));
+    assert_eq!(
+        lookup["status_actor"],
+        json!({"role":"author","name":"Author"})
+    );
+    assert_eq!(lookup["lifecycle"], "resolved");
+    assert_eq!(
+        lookup["quoted_content"],
+        json!({"body":"Agent's note.",
+        "replies":[agent_reply, author_reply]})
+    );
+}
+
 fn connect_events(host: &str, review_path: &str) -> BufReader<TcpStream> {
     let mut socket = TcpStream::connect(host).unwrap();
     socket
@@ -1016,18 +1333,27 @@ async fn replies_migrate_append_across_tabs_and_survive_restart() {
         &json!({}),
         200,
     );
-    let old_snapshot = snapshot(&host, &path);
+    let mut old_snapshot = snapshot(&host, &path);
+    let old_thread = old_snapshot["threads"][0].as_object_mut().unwrap();
+    old_thread.remove("actor").unwrap();
+    old_thread.remove("status_actor").unwrap();
+    old_thread.insert("status_version".to_owned(), json!(0));
     assert!(p.cmd().arg("stop").status().unwrap().success());
 
-    // The same registrations and threads, in the schema before replies existed.
+    // Restore the same registrations and threads in the schema before replies and actors.
     let db = p.dir.path().join("private/reviews.sqlite3");
     let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(db))
         .await
         .unwrap();
-    sqlx::query("DROP TABLE replies")
-        .execute(&mut conn)
-        .await
-        .unwrap();
+    sqlx::raw_sql(
+        "DROP TABLE replies;
+         ALTER TABLE threads DROP COLUMN actor;
+         ALTER TABLE threads DROP COLUMN status_actor;
+         ALTER TABLE threads DROP COLUMN status_version;",
+    )
+    .execute(&mut conn)
+    .await
+    .unwrap();
     conn.close().await.unwrap();
 
     let (host, restored_path) = url(p.open(&source));
@@ -1046,6 +1372,9 @@ async fn replies_migrate_append_across_tabs_and_survive_restart() {
     );
     assert_eq!(lookup["lifecycle"], "resolved");
     assert_eq!(lookup["current_target"], replacement);
+    assert!(lookup.get("actor").is_none());
+    assert!(lookup.get("status_actor").is_none());
+    assert_eq!(lookup["status_version"], 0);
 
     let sibling = create(&host, &path, &headers);
     let other_source = source.with_file_name("other.html");
@@ -1065,8 +1394,8 @@ async fn replies_migrate_append_across_tabs_and_survive_restart() {
     let contract: Value =
         serde_json::from_str(include_str!("fixtures/reply-contract.json")).unwrap();
     let request = &contract["request"];
-    let without_auth = "Content-Type: application/json\r\n";
-    post(&host, &route, without_auth, request, 401);
+    let without_auth = format!("Content-Type: application/json\r\nOrigin: http://{host}\r\n");
+    post(&host, &route, &without_auth, request, 401);
     post(&host, &route, &other_headers, request, 401);
     post(
         &host,
@@ -1106,7 +1435,9 @@ async fn replies_migrate_append_across_tabs_and_survive_restart() {
     assert!(timestamp.ends_with('Z') && timestamp.contains('T') && timestamp.len() == 24);
     shape["id"] = contract["response"]["id"].clone();
     shape["created_at"] = contract["response"]["created_at"].clone();
-    assert_eq!(shape, contract["response"]);
+    let mut response = contract["response"].clone();
+    response["actor"] = json!({"role":"author"});
+    assert_eq!(shape, response);
     read_refresh(&mut events);
     let refreshed = snapshot(&host, &path);
     assert_eq!(refreshed["version"], version + 1);

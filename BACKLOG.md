@@ -9,10 +9,10 @@ as a reference for the implementation.
 - [x] Implement the Neutral shell, collapsible toolbar, and Inspect toggle with direct selection.
 - [x] Implement the Inbox, on-artifact pins, and persistent reply composer.
 - [ ] Verify both artifact themes, narrow touch layouts, and keyboard focus in the actual review.
-- [ ] Offer an optional display name on open. Identify author and agent messages and credit named reviewers when they resolve a thread.
-- [ ] Improve Inspect on nested elements, including headings, text, SVG, and icons inside controls.
-- [ ] Give **Post reply** the same alignment and button shape in enabled and disabled states.
-- [ ] Provide a visible **Resolve** control to anyone who can read the review.
+- [x] Offer an optional display name on open. Identify author and agent messages and credit named reviewers when they resolve a thread.
+- [x] Improve Inspect on nested elements, including headings, text, SVG, and icons inside controls.
+- [x] Give **Post reply** the same alignment and button shape in enabled and disabled states.
+- [x] Provide a visible **Resolve** control to anyone who can read the review.
 
 ## Frontend rewrite
 

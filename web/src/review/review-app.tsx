@@ -10,16 +10,18 @@ import { ThreadPanel } from '../threads/thread-panel'
 import type { DrawerSize, Filter } from '../threads/thread-panel'
 import { ReviewButton } from '../ui/review-controls'
 import { ReviewToolbar, statusText } from './review-toolbar'
+import { DisplayNameForm, useReviewIdentity } from './review-identity'
 import { canWrite, useReview, writeReview } from './use-review'
 import type { Thread } from './use-review'
 
 type View = { page: 'closed' | 'list' | 'compose' } |
   { page: 'conversation' | 'reveal' | 'replace' | 'pick-replacement', thread: string }
-type Undo = { thread: string, previous: Filter, current: Filter, updatedAt: string }
+type Undo = { thread: string, previous: Filter, current: Filter, version: number }
 const emptySpace: PreviewSpace = { width: 0, height: 0, covers: [] }
 
 export function ReviewApp() {
   const { review, connection, refresh, reportUnavailable } = useReview(data => preview.observe(data, review))
+  const identity = useReviewIdentity()
   const [view, setView] = useState<View>({ page: 'closed' })
   const [expanded, setExpanded] = useState(false)
   const [size, setSize] = useState<DrawerSize>('medium')
@@ -57,6 +59,7 @@ export function ReviewApp() {
   const validPick = pick?.revision === revision ? pick : null
   const validReplacement = replacement?.revision === revision ? replacement : null
   const composer = useCommentComposer({
+    name: identity.name,
     pick: validPick,
     clearPick: () => setPick(null),
     onPosted: id => {
@@ -67,7 +70,7 @@ export function ReviewApp() {
     },
     refresh, reportUnavailable,
   })
-  const replies = useReplyComposer(refresh, reportUnavailable)
+  const replies = useReplyComposer(refresh, reportUnavailable, identity.name)
   const preview = usePreviewBridge(revision, geometryTargets, {
     onReset: () => { setPick(null); setReplacement(null) },
     onBrowse: finishInspect,
@@ -79,10 +82,11 @@ export function ReviewApp() {
   const drawer = view.page === 'list' || view.page === 'compose' ||
     !!thread && (view.page === 'conversation' || view.page === 'replace')
   const inspecting = preview.mode !== 'browse'
+  const showIdentity = !!review && identity.editing && view.page === 'closed' && !inspecting
   const canPick = canWrite && ready && !pending && !composer.pending && !composer.attempt
   const draftAvailable = !!(composer.body || composer.attempt || validPick)
   const undoThread = review?.threads.find(thread => thread.thread === undo?.thread)
-  const canUndo = undo && undoThread?.lifecycle === undo.current && undoThread.updated_at === undo.updatedAt
+  const canUndo = undo && undoThread?.lifecycle === undo.current && undoThread.status_version === undo.version
   const status = statusText(preview, connection, review?.source_status)
 
   useLayoutEffect(() => {
@@ -131,7 +135,7 @@ export function ReviewApp() {
     observer.observe(surface)
     for (const element of occluders) observer.observe(element)
     return () => observer.disconnect()
-  }, [drawer, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment, status])
+  }, [drawer, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment, status, showIdentity])
 
   useLayoutEffect(() => {
     const previous = priorView.current
@@ -270,18 +274,26 @@ export function ReviewApp() {
     }
   }
 
-  async function lifecycle(thread: Thread, action: Filter, undoing = false) {
-    if (!canWrite || mutation.current) return
+  async function lifecycle(thread: Thread, action: Filter, undoVersion?: number) {
+    if (mutation.current) return
     mutation.current = true
     setPending(true)
     try {
       const response = await writeReview('/threads/' + encodeURIComponent(thread.thread) +
-        (action === 'resolved' ? '/resolve' : '/reopen'))
+        (action === 'resolved' ? '/resolve' : '/reopen'), { name: identity.name, if_status_version: undoVersion })
+      if (response.status === 409 && undoVersion !== undefined) {
+        setUndo(undefined)
+        setNotice('Thread status changed.')
+        await refresh().catch(reportUnavailable)
+        return
+      }
       if (!response.ok) throw Error()
       const receipt: unknown = await response.json()
       if (!isRecord(receipt) || receipt.lifecycle !== action || typeof receipt.updated_at !== 'string') throw Error()
-      setUndo(undoing ? undefined : { thread: thread.thread, previous: thread.lifecycle,
-        current: action, updatedAt: receipt.updated_at })
+      setUndo(undoVersion === undefined && receipt.changed === true &&
+        typeof receipt.status_version === 'number' && Number.isSafeInteger(receipt.status_version)
+        ? { thread: thread.thread, previous: thread.lifecycle, current: action, version: receipt.status_version }
+        : undefined)
       setNotice(action === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')
       await refresh().catch(reportUnavailable)
     } catch {
@@ -367,6 +379,9 @@ export function ReviewApp() {
           label: view.page === 'pick-replacement' ? 'Use selection' : 'Comment', activate: openComment,
         } : undefined}
         onOpenThread={openThread} onPinLost={focusToolbar} />
+      {showIdentity && <DisplayNameForm name={identity.name}
+        onSave={name => { identity.save(name); focusToolbar() }}
+        onClose={() => { identity.setEditing(false); focusToolbar() }} />}
       {(view.page === 'reveal' || view.page === 'pick-replacement') && <div
         data-review-occluder data-reveal-boundary
         className="absolute right-3 bottom-3 z-[4] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-[6px] bg-panel px-1 text-[.8125rem] shadow-lift phone:bottom-16">
@@ -382,13 +397,14 @@ export function ReviewApp() {
       {(notice || canUndo) && <div data-review-occluder
         className="absolute top-2 left-1/2 z-[6] flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[6px] bg-panel px-2.5 text-[.8125rem] shadow-lift">
         <span role="status" className="py-2">{notice || (undo?.current === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')}</span>
-        {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, true)}>Undo</ReviewButton>}
+        {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, undo.version)}>Undo</ReviewButton>}
       </div>}
       <div className="review-dock" data-drawer={drawer} data-expanded={expanded} data-reveal-boundary>
         <ReviewToolbar bridge={preview} expanded={expanded} inspectButton={inspectButton} expandButton={expandButton}
           threadsButton={threadsButton} drawer={drawer} openCount={numbered.filter(({ thread }) => thread.lifecycle === 'open').length}
           canWrite={canWrite} canPick={canPick} hasDraft={canWrite && draftAvailable && view.page !== 'compose'}
           onExpand={() => {
+            identity.setEditing(false)
             if (expanded) {
               if (drawer || inspecting || view.page === 'reveal') closeDrawer()
               opener.current = null
@@ -397,6 +413,10 @@ export function ReviewApp() {
             setExpanded(!expanded)
           }}
           onThreads={() => { if (drawer) closeDrawer(); else openList() }}
+          onIdentity={() => {
+            if (view.page !== 'closed' || inspecting) closeDrawer()
+            identity.setEditing(true)
+          }}
           onInspect={toggleInspect}
           onText={() => preview.changeMode(preview.mode === 'text' ? 'element' : 'text')}
           onResume={() => {

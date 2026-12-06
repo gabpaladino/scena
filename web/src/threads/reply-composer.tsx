@@ -5,7 +5,7 @@ import { isRecord } from '../preview/preview-protocol'
 import { composerActions, composerField } from './comment-composer'
 import { commentLimit, useDraft } from './draft-storage'
 
-type Attempt = { attempt: string, body: string }
+type Attempt = { attempt: string, body: string, name?: string }
 type ReplyDraft = { body: string, attempt?: Attempt }
 const emptyDraft: ReplyDraft = { body: '' }
 
@@ -16,13 +16,14 @@ function parseDrafts(value: unknown): Record<string, ReplyDraft> {
     if (!isRecord(draft) || typeof draft.body !== 'string') continue
     const attempt = draft.attempt
     const pending = isRecord(attempt) && typeof attempt.attempt === 'string' && typeof attempt.body === 'string'
-      ? { attempt: attempt.attempt, body: attempt.body } : undefined
+      ? { attempt: attempt.attempt, body: attempt.body, name: typeof attempt.name === 'string' ? attempt.name : undefined }
+      : undefined
     drafts.push([thread, { body: draft.body, attempt: pending }])
   }
   return Object.fromEntries(drafts)
 }
 
-export function useReplyComposer(refresh: () => Promise<unknown>, reportUnavailable: () => void) {
+export function useReplyComposer(refresh: () => Promise<unknown>, reportUnavailable: () => void, name?: string) {
   const [drafts, update] = useDraft('replies', parseDrafts, {})
   const [notices, setNotices] = useState<Record<string, string>>({})
   const [posting, setPosting] = useState<ReadonlySet<string>>(new Set())
@@ -42,7 +43,7 @@ export function useReplyComposer(refresh: () => Promise<unknown>, reportUnavaila
         inFlight.current.has(thread)) return
 
     const attempt = draft.attempt?.body === draft.body
-      ? draft.attempt : { attempt: crypto.randomUUID(), body: draft.body }
+      ? draft.attempt : { attempt: crypto.randomUUID(), body: draft.body, name }
     update(previous => ({ ...previous, [thread]: { ...draft, attempt } }))
     inFlight.current.add(thread)
     setPosting(new Set(inFlight.current))
@@ -98,7 +99,8 @@ export function ReplyComposer({ thread, composer }:
       Remove {excess} {excess === 1 ? 'character' : 'characters'} to post.
     </small>}
     <div className={composerActions}>
-      <ReviewButton className="min-w-[142px] phone:min-h-[46px]" type="submit" primary
+      <ReviewButton className="w-[142px] data-disabled:bg-field data-disabled:outline data-disabled:outline-1 data-disabled:-outline-offset-1 data-disabled:outline-border phone:min-h-[46px]"
+        type="submit" primary
         disabled={pending || excess > 0 || !draft.body.trim()}>
         {pending ? 'Posting reply…' : retry ? 'Retry reply' : 'Post reply'}
       </ReviewButton>

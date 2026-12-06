@@ -129,7 +129,7 @@ Use 11 px corners on the toolbar and drawer, 9 px on the viewport, 8 px on popov
 
 Show open threads as numbered pins where their targets are visible. Keep pins clear of the toolbar and drawer. The Inbox provides search, Open and Resolved filters, and a stable way to reach a thread whose pin is off-screen. Close the drawer to read the artifact with pins still visible.
 
-Open the conversation on its messages. Show the source quote when it adds context. Keep the reply composer at the bottom. Stack the field and **Post reply** button. Align the button to the right on desktop and use the full width on phones. Put **Show on artifact**, **Copy reference**, and lifecycle actions in the overflow menu. Offer Undo after Resolve or Reopen.
+Open the conversation on its messages. Show the source quote when it adds context. Label author and agent messages. Keep the reply composer at the bottom. Stack the field and **Post reply** button. Keep the button in the same position when disabled. Align it to the right on desktop and use the full width on phones. Put **Resolve** or **Reopen** in the conversation header and offer Undo. Put **Show on artifact** and **Copy reference** in the overflow menu.
 
 ## Do's and Don'ts
 

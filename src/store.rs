@@ -30,6 +30,7 @@ pub struct Store(SqlitePool);
 pub enum StoreError {
     NotFound,
     Stale,
+    LifecycleChanged,
     Conflict,
     Invalid,
     Storage(sqlx::Error),
@@ -40,6 +41,7 @@ impl fmt::Display for StoreError {
         match self {
             Self::NotFound => f.write_str("review or thread not found"),
             Self::Stale => f.write_str("revision changed; select a target again"),
+            Self::LifecycleChanged => f.write_str("thread status changed"),
             Self::Conflict => f.write_str("attempt already accepted with different content"),
             Self::Invalid => f.write_str("invalid thread content"),
             Self::Storage(err) => write!(f, "database error: {err}"),
@@ -65,7 +67,7 @@ impl IntoResponse for StoreError {
     fn into_response(self) -> Response {
         let code = match self {
             Self::NotFound => StatusCode::NOT_FOUND,
-            Self::Stale => StatusCode::CONFLICT,
+            Self::Stale | Self::LifecycleChanged => StatusCode::CONFLICT,
             Self::Conflict => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Invalid => StatusCode::BAD_REQUEST,
             Self::Storage(_) | Self::Data(_) => {
@@ -211,19 +213,7 @@ pub struct Attempt {
     pub revision: String,
     pub body: String,
     pub target: Target,
-}
-
-impl Attempt {
-    fn validate(&self) -> Result<()> {
-        if self.attempt.trim().is_empty()
-            || self.attempt.len() > 128
-            || !valid_revision(&self.revision)
-            || !valid_body(&self.body)
-        {
-            return Err(StoreError::Invalid);
-        }
-        self.target.validate()
-    }
+    pub name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -231,6 +221,67 @@ impl Attempt {
 pub struct ReplyAttempt {
     pub attempt: String,
     pub body: String,
+    pub name: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Role {
+    Author,
+    Agent,
+    Reviewer,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Actor {
+    role: Role,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+}
+
+impl Actor {
+    pub fn author(name: Option<String>) -> Result<Self> {
+        Self::with_name(Role::Author, name)
+    }
+
+    pub fn reviewer(name: Option<String>) -> Result<Self> {
+        Self::with_name(Role::Reviewer, name)
+    }
+
+    pub fn agent() -> Self {
+        Self {
+            role: Role::Agent,
+            name: None,
+        }
+    }
+
+    fn with_name(role: Role, name: Option<String>) -> Result<Self> {
+        let name = if let Some(name) = name {
+            let trimmed = name.trim();
+            if name.chars().any(char::is_control) || trimmed.chars().count() > 80 {
+                return Err(StoreError::Invalid);
+            }
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        } else {
+            None
+        };
+        Ok(Self { role, name })
+    }
+
+    fn matches_retry(&self, previous: Option<&Self>) -> bool {
+        match previous {
+            Some(previous) => self == previous,
+            // Old rows accepted only the unnamed browser write payload.
+            None => self.role == Role::Author && self.name.is_none(),
+        }
+    }
+}
+
+fn stored_actor(row: &SqliteRow, column: &str) -> Result<Option<Actor>> {
+    row.try_get::<Option<&str>, _>(column)?
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(Into::into)
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -238,6 +289,8 @@ pub struct Reply {
     pub id: String,
     pub body: String,
     pub created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<Actor>,
 }
 
 fn reply_from(row: &SqliteRow) -> Result<Reply> {
@@ -245,6 +298,7 @@ fn reply_from(row: &SqliteRow) -> Result<Reply> {
         id: row.try_get("id")?,
         body: row.try_get("body")?,
         created_at: row.try_get("created_at")?,
+        actor: stored_actor(row, "actor")?,
     })
 }
 
@@ -260,6 +314,11 @@ pub struct Thread {
     pub body: String,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<Actor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_actor: Option<Actor>,
+    pub status_version: i64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -289,6 +348,9 @@ fn thread_from(row: &SqliteRow) -> Result<Thread> {
         body: row.try_get("body")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
+        actor: stored_actor(row, "actor")?,
+        status_actor: stored_actor(row, "status_actor")?,
+        status_version: row.try_get("status_version")?,
     })
 }
 
@@ -373,6 +435,27 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
+        for (table, column, definition) in [
+            ("threads", "actor", "TEXT"),
+            ("threads", "status_actor", "TEXT"),
+            ("threads", "status_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("replies", "actor", "TEXT"),
+        ] {
+            let exists: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)",
+            )
+            .bind(table)
+            .bind(column)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !exists {
+                sqlx::query(&format!(
+                    "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+                ))
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
         tx.commit().await?;
         Ok(Self(pool))
     }
@@ -445,18 +528,70 @@ impl Store {
     }
 
     pub async fn create(&self, review: &str, input: Attempt) -> Result<Thread> {
-        input.validate()?;
+        let actor = Actor::author(input.name)?;
+        self.create_thread(
+            review,
+            &input.attempt,
+            Some(&input.revision),
+            input.target,
+            &input.body,
+            actor,
+        )
+        .await
+    }
+
+    pub async fn comment(
+        &self,
+        review: &str,
+        attempt: &str,
+        anchor: String,
+        body: &str,
+    ) -> Result<Thread> {
+        let attempt = canonical_attempt(attempt)?;
+        let target = Target::Authored {
+            evidence: Evidence {
+                label: anchor.clone(),
+                quote: String::new(),
+                before: String::new(),
+                after: String::new(),
+                truncated: false,
+                incomplete: true,
+            },
+            anchor,
+        };
+        self.create_thread(review, &attempt, None, target, body, Actor::agent())
+            .await
+    }
+
+    async fn create_thread(
+        &self,
+        review: &str,
+        attempt: &str,
+        expected_revision: Option<&str>,
+        target: Target,
+        body: &str,
+        actor: Actor,
+    ) -> Result<Thread> {
+        if attempt.trim().is_empty()
+            || attempt.len() > 128
+            || expected_revision.is_some_and(|revision| !valid_revision(revision))
+            || !valid_body(body)
+        {
+            return Err(StoreError::Invalid);
+        }
+        target.validate()?;
         let mut tx = self.0.begin().await?;
         if let Some(row) = sqlx::query("SELECT * FROM threads WHERE review=? AND attempt=?")
             .bind(review)
-            .bind(&input.attempt)
+            .bind(attempt)
             .fetch_optional(&mut *tx)
             .await?
         {
             let previous = thread_from(&row)?;
-            if previous.revision != input.revision
-                || previous.body != input.body
-                || previous.original_target != input.target
+            if expected_revision.is_some_and(|revision| previous.revision != revision)
+                || previous.body != body
+                || previous.original_target != target
+                || !actor.matches_retry(previous.actor.as_ref())
             {
                 return Err(StoreError::Conflict);
             }
@@ -468,19 +603,20 @@ impl Store {
                 .bind(review)
                 .fetch_one(&mut *tx)
                 .await?;
-        if revision != input.revision {
+        if expected_revision.is_some_and(|expected| revision != expected) {
             return Err(StoreError::Stale);
         }
         let row = sqlx::query(
-            "INSERT INTO threads(review,thread,attempt,revision,target,body)
-            VALUES(?,?,?,?,?,?) RETURNING *",
+            "INSERT INTO threads(review,thread,attempt,revision,target,body,actor)
+            VALUES(?,?,?,?,?,?,?) RETURNING *",
         )
         .bind(review)
         .bind(Uuid::new_v4().to_string())
-        .bind(input.attempt)
-        .bind(input.revision)
-        .bind(serde_json::to_string(&input.target)?)
-        .bind(input.body)
+        .bind(attempt)
+        .bind(revision)
+        .bind(serde_json::to_string(&target)?)
+        .bind(body)
+        .bind(serde_json::to_string(&actor)?)
         .fetch_one(&mut *tx)
         .await?;
         let thread = thread_from(&row)?;
@@ -493,23 +629,24 @@ impl Store {
         &self,
         review: &str,
         id: &str,
-        input: ReplyAttempt,
+        attempt: &str,
+        body: &str,
+        actor: Actor,
     ) -> Result<(Reply, bool)> {
-        let attempt = Uuid::parse_str(&input.attempt)
-            .map_err(|_| StoreError::Invalid)?
-            .to_string();
-        if !valid_body(&input.body) {
+        let attempt = canonical_attempt(attempt)?;
+        if !valid_body(body) {
             return Err(StoreError::Invalid);
         }
         let mut tx = self.0.begin().await?;
         let inserted = sqlx::query(
-            "INSERT INTO replies(review,thread,id,attempt,body)
-            SELECT review,thread,?,?,? FROM threads WHERE review=? AND thread=?
-            ON CONFLICT(review,thread,attempt) DO NOTHING RETURNING id,body,created_at",
+            "INSERT INTO replies(review,thread,id,attempt,body,actor)
+            SELECT review,thread,?,?,?,? FROM threads WHERE review=? AND thread=?
+            ON CONFLICT(review,thread,attempt) DO NOTHING RETURNING id,body,created_at,actor",
         )
         .bind(Uuid::new_v4().to_string())
         .bind(&attempt)
-        .bind(&input.body)
+        .bind(body)
+        .bind(serde_json::to_string(&actor)?)
         .bind(review)
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -519,7 +656,7 @@ impl Store {
             (reply_from(&row)?, true)
         } else {
             let row = sqlx::query(
-                "SELECT id,body,created_at FROM replies WHERE review=? AND thread=? AND attempt=?",
+                "SELECT id,body,created_at,actor FROM replies WHERE review=? AND thread=? AND attempt=?",
             )
             .bind(review)
             .bind(id)
@@ -527,7 +664,7 @@ impl Store {
             .fetch_one(&mut *tx)
             .await?;
             let previous = reply_from(&row)?;
-            if previous.body != input.body {
+            if previous.body != body || !actor.matches_retry(previous.actor.as_ref()) {
                 return Err(StoreError::Conflict);
             }
             (previous, false)
@@ -570,32 +707,49 @@ impl Store {
         Ok(thread)
     }
 
-    pub async fn lifecycle(&self, review: &str, id: &str, state: &str) -> Result<Thread> {
-        if !matches!(state, "open" | "resolved") {
+    pub async fn lifecycle(
+        &self,
+        review: &str,
+        id: &str,
+        state: &str,
+        actor: Actor,
+        if_status_version: Option<i64>,
+    ) -> Result<(Thread, bool)> {
+        if !matches!(state, "open" | "resolved")
+            || if_status_version.is_some_and(|version| version < 0)
+        {
             return Err(StoreError::Invalid);
         }
         let mut tx = self.0.begin().await?;
         let updated = sqlx::query(
-            "UPDATE threads SET lifecycle=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            WHERE review=? AND thread=? AND lifecycle!=?",
+            "UPDATE threads SET lifecycle=?,status_actor=?,status_version=status_version+1,
+             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE review=? AND thread=? AND lifecycle!=?
+             AND (? IS NULL OR status_version=?)",
         )
         .bind(state)
+        .bind(serde_json::to_string(&actor)?)
         .bind(review)
         .bind(id)
         .bind(state)
+        .bind(if_status_version)
+        .bind(if_status_version)
         .execute(&mut *tx)
         .await?;
-        if updated.rows_affected() != 0 {
-            bump_version(&mut tx, review).await?;
-        }
+        let changed = updated.rows_affected() != 0;
         let row = sqlx::query("SELECT * FROM threads WHERE review=? AND thread=?")
             .bind(review)
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
         let thread = thread_from(&row)?;
+        if changed {
+            bump_version(&mut tx, review).await?;
+        } else if if_status_version.is_some_and(|version| version != thread.status_version) {
+            return Err(StoreError::LifecycleChanged);
+        }
         tx.commit().await?;
-        Ok(thread)
+        Ok((thread, changed))
     }
 
     pub async fn lookup(&self, review: &str, id: &str) -> Result<Value> {
@@ -610,7 +764,7 @@ impl Store {
         .await?;
         let thread = thread_from(&row)?;
         let rows = sqlx::query(
-            "SELECT id,body,created_at FROM replies WHERE review=? AND thread=? ORDER BY sequence",
+            "SELECT id,body,created_at,actor FROM replies WHERE review=? AND thread=? ORDER BY sequence",
         )
         .bind(review)
         .bind(id)
@@ -619,8 +773,8 @@ impl Store {
         let replies = rows.iter().map(reply_from).collect::<Result<Vec<_>>>()?;
         tx.commit().await?;
         let path: Vec<u8> = row.try_get("path")?;
-        Ok(json!({
-            "schema_version":1,"review":review,"thread":id,"lifecycle":thread.lifecycle,
+        let mut value = json!({
+            "schema_version":1,"review":review,"thread":id,"lifecycle":thread.lifecycle,"status_version":thread.status_version,
             "quoted_content":{"body":thread.body,"replies":replies},"original_target":thread.original_target,
             "original_revision":thread.original_revision,"attachment_revision":thread.current_revision,
             "current_target":thread.current_target,"review_version":row.try_get::<i64,_>("review_version")?,
@@ -628,8 +782,21 @@ impl Store {
             "current_target_status":"unavailable","current_revision":row.try_get::<String,_>("current_revision")?,
             "source_status":row.try_get::<String,_>("source_status")?,
             "source_path":String::from_utf8_lossy(&path),"source_path_bytes":path
-        }))
+        });
+        if let Some(actor) = thread.actor {
+            value["actor"] = json!(actor);
+        }
+        if let Some(actor) = thread.status_actor {
+            value["status_actor"] = json!(actor);
+        }
+        Ok(value)
     }
+}
+
+fn canonical_attempt(attempt: &str) -> Result<String> {
+    Uuid::parse_str(attempt)
+        .map(|id| id.to_string())
+        .map_err(|_| StoreError::Invalid)
 }
 
 async fn bump_version(conn: &mut SqliteConnection, review: &str) -> Result<()> {
@@ -654,7 +821,7 @@ async fn snapshot_in(conn: &mut SqliteConnection, id: &str) -> Result<Review> {
         .fetch_all(&mut *conn)
         .await?;
     let reply_rows = sqlx::query(
-        "SELECT thread,id,body,created_at FROM replies WHERE review=? ORDER BY thread,sequence",
+        "SELECT thread,id,body,created_at,actor FROM replies WHERE review=? ORDER BY thread,sequence",
     )
     .bind(id)
     .fetch_all(conn)
@@ -765,6 +932,14 @@ mod tests {
         let target = json!({"anchor":"old","label":"Old","quote":"Old","before":"","after":"","truncated":false});
         sqlx::query("INSERT INTO threads(review,thread,attempt,revision,target,body) VALUES('r','t','existing',?,?,'body')")
             .bind(&revision).bind(target.to_string()).execute(&mut conn).await.unwrap();
+        let attempt = "367d3dca-5d2a-4e2c-ae26-353a6eea6018";
+        sqlx::query(
+            "INSERT INTO replies(review,thread,id,attempt,body) VALUES('r','t','reply',?,'body')",
+        )
+        .bind(attempt)
+        .execute(&mut conn)
+        .await
+        .unwrap();
         conn.close().await.unwrap();
         let store = Store::open_directory(&directory).await.unwrap();
         let retried = store
@@ -777,10 +952,21 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(retried.thread, "t");
+        assert!(retried.actor.is_none());
+        assert!(retried.status_actor.is_none());
+        assert_eq!(retried.status_version, 0);
         assert_eq!(
             serde_json::to_value(retried.current_target).unwrap(),
             target
         );
+        assert_eq!(store.snapshot("r").await.unwrap().version, 1);
+        let (old_reply, added) = store
+            .reply("r", "t", attempt, "body", Actor::author(None).unwrap())
+            .await
+            .unwrap();
+        assert!(!added);
+        assert_eq!(old_reply.id, "reply");
+        assert!(old_reply.actor.is_none());
         assert_eq!(store.snapshot("r").await.unwrap().version, 1);
     }
 }

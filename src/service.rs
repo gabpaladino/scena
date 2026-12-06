@@ -1,7 +1,7 @@
 use crate::{
     owner::{Owner, lock_file},
     sources::Sources,
-    store::{Attachment, Attempt, ReplyAttempt, Store},
+    store::{Actor, Attachment, Attempt, ReplyAttempt, Store, Thread},
 };
 use anyhow::{Context, Result};
 use axum::{
@@ -72,13 +72,15 @@ const BRIDGE: &str = include_str!("preview-bridge.html");
 
 async fn admission(State(app): State<App>, req: Request, next: Next) -> Response {
     let host = app.owner.host();
+    let origin = app.owner.origin();
     let headers = req.headers();
     let local_handoff =
         req.method() == axum::http::Method::GET && req.uri().path().starts_with("/owner/identity/");
     if headers.get(header::HOST).and_then(|v| v.to_str().ok()) != Some(&host)
-        || headers.get_all(header::ORIGIN).iter().any(|v| {
-            v.as_bytes() != format!("http://{host}").as_bytes() && !(local_handoff && v == "null")
-        })
+        || headers
+            .get_all(header::ORIGIN)
+            .iter()
+            .any(|v| v.as_bytes() != origin.as_bytes() && !(local_handoff && v == "null"))
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -251,12 +253,53 @@ async fn create(
     State(app): State<App>,
     Path(id): Path<String>,
     headers: HeaderMap,
-    Json(input): Json<Attempt>,
+    input: Result<Json<Attempt>, JsonRejection>,
 ) -> Response {
     if !can_write(&app, &id, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    let input = match input {
+        Ok(Json(input)) => input,
+        Err(e) => return e.into_response(),
+    };
     match app.store.create(&id, input).await {
+        Ok(thread) => {
+            let _ = app.updates.send(id);
+            Json(thread).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentComment {
+    attempt: String,
+    anchor: String,
+    body: String,
+}
+
+async fn comment_as_agent(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    input: Result<Json<AgentComment>, JsonRejection>,
+) -> Response {
+    if !authorized(&headers, &app) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let input = match input {
+        Ok(Json(input)) => input,
+        Err(e) => return json_error(e),
+    };
+    if app.sources.reconcile(&app.store, &id, true).await.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    match app
+        .store
+        .comment(&id, &input.attempt, input.anchor, &input.body)
+        .await
+    {
         Ok(thread) => {
             let _ = app.updates.send(id);
             Json(thread).into_response()
@@ -294,12 +337,62 @@ async fn reply(
     }
     let input = match input {
         Ok(Json(input)) => input,
-        Err(JsonRejection::JsonDataError(e)) => {
-            return (StatusCode::BAD_REQUEST, e.body_text()).into_response();
-        }
+        Err(e) => return json_error(e),
+    };
+    let actor = match Actor::author(input.name) {
+        Ok(actor) => actor,
         Err(e) => return e.into_response(),
     };
-    match app.store.reply(&id, &thread, input).await {
+    save_reply(&app, id, &thread, &input.attempt, &input.body, actor).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentReply {
+    attempt: String,
+    body: String,
+}
+
+async fn reply_as_agent(
+    State(app): State<App>,
+    Path((id, thread)): Path<(String, String)>,
+    headers: HeaderMap,
+    input: Result<Json<AgentReply>, JsonRejection>,
+) -> Response {
+    if !authorized(&headers, &app) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let input = match input {
+        Ok(Json(input)) => input,
+        Err(e) => return json_error(e),
+    };
+    save_reply(
+        &app,
+        id,
+        &thread,
+        &input.attempt,
+        &input.body,
+        Actor::agent(),
+    )
+    .await
+}
+
+fn json_error(error: JsonRejection) -> Response {
+    match error {
+        JsonRejection::JsonDataError(e) => (StatusCode::BAD_REQUEST, e.body_text()).into_response(),
+        e => e.into_response(),
+    }
+}
+
+async fn save_reply(
+    app: &Service,
+    id: String,
+    thread: &str,
+    attempt: &str,
+    body: &str,
+    actor: Actor,
+) -> Response {
+    match app.store.reply(&id, thread, attempt, body, actor).await {
         Ok((reply, added)) => {
             if added {
                 let _ = app.updates.send(id);
@@ -310,12 +403,34 @@ async fn reply(
     }
 }
 
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct LifecycleInput {
+    name: Option<String>,
+    if_status_version: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct LifecycleResult {
+    #[serde(flatten)]
+    thread: Thread,
+    changed: bool,
+}
+
 async fn lifecycle(
     State(app): State<App>,
     Path((id, thread, action)): Path<(String, String, String)>,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
-    if !can_write(&app, &id, &headers) {
+    let bearer_count = headers.get_all(header::AUTHORIZATION).iter().count();
+    let author = bearer_count == 1 && can_write(&app, &id, &headers);
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    let same_origin = origins
+        .next()
+        .is_some_and(|origin| origin == app.owner.origin().as_str())
+        && origins.next().is_none();
+    if !author && (bearer_count != 0 || !same_origin) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let state = match action.as_str() {
@@ -323,10 +438,33 @@ async fn lifecycle(
         "reopen" => "open",
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
-    match app.store.lifecycle(&id, &thread, state).await {
-        Ok(thread) => {
-            let _ = app.updates.send(id);
-            Json(thread).into_response()
+    let input = if body.is_empty() {
+        LifecycleInput::default()
+    } else {
+        match serde_json::from_slice::<LifecycleInput>(&body) {
+            Ok(input) => input,
+            Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+        }
+    };
+    let actor = if author {
+        Actor::author(input.name)
+    } else {
+        Actor::reviewer(input.name)
+    };
+    let actor = match actor {
+        Ok(actor) => actor,
+        Err(e) => return e.into_response(),
+    };
+    match app
+        .store
+        .lifecycle(&id, &thread, state, actor, input.if_status_version)
+        .await
+    {
+        Ok((thread, changed)) => {
+            if changed {
+                let _ = app.updates.send(id);
+            }
+            Json(LifecycleResult { thread, changed }).into_response()
         }
         Err(e) => e.into_response(),
     }
@@ -454,7 +592,9 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
         )
         .route("/owner/register", post(register))
         .route("/owner/reviews/{id}", post(recover))
+        .route("/owner/reviews/{id}/threads", post(comment_as_agent))
         .route("/owner/threads/{id}/{thread}", post(lookup))
+        .route("/owner/threads/{id}/{thread}/replies", post(reply_as_agent))
         .route(
             "/owner/stop",
             post(async |State(app): State<App>, headers: HeaderMap| {

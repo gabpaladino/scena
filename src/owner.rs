@@ -67,6 +67,11 @@ impl Owner {
     pub fn host(&self) -> String {
         format!("127.0.0.1:{}", self.port)
     }
+
+    pub fn origin(&self) -> String {
+        format!("http://{}", self.host())
+    }
+
     // Domain-separate review authority from the public identity challenge.
     pub fn review_authority(&self, review: &str) -> String {
         format!(
@@ -149,17 +154,30 @@ impl Owner {
         Ok(tx)
     }
     pub async fn operation(&self, name: &str, body: &[u8]) -> Result<String> {
+        self.post(name, body, false).await
+    }
+
+    pub async fn operation_json(&self, name: &str, input: serde_json::Value) -> Result<String> {
+        self.post(name, &serde_json::to_vec(&input)?, true).await
+    }
+
+    async fn post(&self, name: &str, body: &[u8], json: bool) -> Result<String> {
         timeout(Duration::from_secs(10), async {
             let mut tx = self.verified_connection().await?;
             let req = Request::builder()
                 .method(Method::POST)
                 .uri(format!("/owner/{name}"))
                 .header("Host", self.host())
-                .header("Authorization", format!("Bearer {}", self.token))
-                .body(Full::new(Bytes::copy_from_slice(body)))?;
+                .header("Authorization", format!("Bearer {}", self.token));
+            let req = if json {
+                req.header("Content-Type", "application/json")
+            } else {
+                req
+            };
+            let req = req.body(Full::new(Bytes::copy_from_slice(body)))?;
             let response = tx.send_request(req).await?;
             // A successful thread lookup returns the entire conversation.
-            if name.starts_with("threads/") && response.status().is_success() {
+            if !json && name.starts_with("threads/") && response.status().is_success() {
                 let bytes = response.into_body().collect().await?.to_bytes();
                 return Ok(String::from_utf8(bytes.to_vec())?);
             }

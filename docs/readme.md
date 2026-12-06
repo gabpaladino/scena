@@ -11,6 +11,7 @@
 | [Review interface](product/review-ui.md) | Approved Inspect, Inbox, and pin behavior for the next interface. |
 | [Neutral Inbox prototype](design/neutral-inbox/readme.md) | Runnable reference for the approved review interface. |
 | [Neutral Inbox implementation](design/neutral-inbox/implementation-plan.md) | Delivery plan, runtime contracts, and verification for the approved design. |
+| [Neutral Inbox follow-ups](design/neutral-inbox/review-follow-ups.md) | Attribution, Inspect targeting, reply controls, and reader resolution. |
 | [Architecture](architecture/readme.md) | The stack, preview boundary, comment anchors, and the three deployment modes. |
 | [Architecture decisions](architecture/adr/readme.md) | Accepted decisions and the reasoning behind them. |
 

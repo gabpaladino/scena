@@ -14,6 +14,8 @@ const glyphs = {
   left: 'm14 6-6 6 6 6',
   right: 'm10 6 6 6-6 6',
   close: 'm6 6 12 12M18 6 6 18',
+  check: 'm5 12 4 4L19 6',
+  reopen: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
   more: 'M5 12h.1m6.9 0h.1m6.9 0h.1',
   text: 'M4 7V4h16v3M12 4v16m-4 0h8',
 }

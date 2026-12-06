@@ -6,7 +6,7 @@ import { writeReview } from '../review/use-review'
 import { commentLimit, useDraft } from './draft-storage'
 
 export type Pick = { revision: string, target: Target }
-type Attempt = Pick & { attempt: string, body: string }
+type Attempt = Pick & { attempt: string, body: string, name?: string }
 type Draft = { body: string, attempt?: Attempt }
 const emptyDraft: Draft = { body: '' }
 export const pickPrompt = 'Pick a target in the current preview.'
@@ -26,12 +26,13 @@ function parseDraft(value: unknown): Draft {
   if (isRecord(attempt) && validTarget(attempt.target) && typeof attempt.revision === 'string' &&
       typeof attempt.attempt === 'string' && attempt.body === value.body) {
     return { body: value.body, attempt: { target: attempt.target, revision: attempt.revision,
-      attempt: attempt.attempt, body: value.body } }
+      attempt: attempt.attempt, body: value.body, name: typeof attempt.name === 'string' ? attempt.name : undefined } }
   }
   return { body: value.body }
 }
 
 type ComposerOptions = {
+  name?: string
   pick: Pick | null
   clearPick: () => void
   onPosted: (thread: string | null) => void
@@ -39,7 +40,7 @@ type ComposerOptions = {
   reportUnavailable: () => void
 }
 
-export function useCommentComposer({ pick, clearPick, onPosted, refresh, reportUnavailable }: ComposerOptions) {
+export function useCommentComposer({ name, pick, clearPick, onPosted, refresh, reportUnavailable }: ComposerOptions) {
   const [{ body, attempt }, update] = useDraft('comment', parseDraft, emptyDraft)
   const [manualLabel, setManualLabel] = useState('')
   const [notice, setNotice] = useState('')
@@ -52,7 +53,7 @@ export function useCommentComposer({ pick, clearPick, onPosted, refresh, reportU
     if (!canSubmit || posting.current) return
     const label = manualLabel.trim()
     const payload = attempt ?? (pick && {
-      attempt: crypto.randomUUID(), body, revision: pick.revision,
+      attempt: crypto.randomUUID(), body, revision: pick.revision, name,
       target: label ? { ...pick.target, label, incomplete: true as const } : pick.target,
     })
     if (!payload) return

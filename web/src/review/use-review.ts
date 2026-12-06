@@ -2,6 +2,9 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { isRecord, validTarget } from '../preview/preview-protocol'
 import type { Target } from '../preview/preview-protocol'
 
+export type Actor = { role: 'author' | 'agent' | 'reviewer', name?: string }
+export const actorRoles: Record<Actor['role'], string> = { author: 'Author', agent: 'Agent', reviewer: 'Reviewer' }
+
 export type Thread = {
   thread: string
   lifecycle: 'open' | 'resolved'
@@ -13,8 +16,11 @@ export type Thread = {
   created_at: string
   updated_at: string
   replies: Reply[]
+  actor?: Actor
+  status_actor?: Actor
+  status_version?: number
 }
-export type Reply = { id: string, body: string, created_at: string }
+export type Reply = { id: string, body: string, created_at: string, actor?: Actor }
 
 export type Snapshot = {
   review: string
@@ -25,9 +31,15 @@ export type Snapshot = {
   threads: Thread[]
 }
 
+function validActor(value: unknown): value is Actor | undefined {
+  return value === undefined || (isRecord(value) &&
+    (value.role === 'author' || value.role === 'agent' || value.role === 'reviewer') &&
+    (value.name === undefined || typeof value.name === 'string'))
+}
+
 export function validReply(value: unknown): value is Reply {
   return isRecord(value) && typeof value.id === 'string' && typeof value.body === 'string' &&
-    typeof value.created_at === 'string'
+    typeof value.created_at === 'string' && validActor(value.actor)
 }
 
 type SnapshotThread = Omit<Thread, 'replies'> & { replies?: Reply[] }
@@ -38,7 +50,10 @@ function validThread(value: unknown): value is SnapshotThread {
     typeof value.original_revision === 'string' && typeof value.current_revision === 'string' &&
     typeof value.created_at === 'string' && typeof value.updated_at === 'string' &&
     (value.replies === undefined || (Array.isArray(value.replies) && value.replies.every(validReply))) &&
-    validTarget(value.original_target) && validTarget(value.current_target)
+    validTarget(value.original_target) && validTarget(value.current_target) &&
+    validActor(value.actor) && validActor(value.status_actor) &&
+    (value.status_version === undefined || (Number.isSafeInteger(value.status_version) &&
+      typeof value.status_version === 'number' && value.status_version >= 0))
 }
 
 function validSnapshot(value: unknown): value is Omit<Snapshot, 'threads'> & { threads: SnapshotThread[] } {
@@ -59,10 +74,12 @@ const authority = sessionStorage.getItem(api)
 export const canWrite = !!authority
 
 export function writeReview(path: string, payload?: object) {
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (authority) headers.set('Authorization', 'Bearer ' + authority)
   return fetch(api + path, {
     method: 'POST',
     signal: AbortSignal.timeout(5000),
-    headers: { Authorization: 'Bearer ' + authority, 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload ?? {}),
   })
 }

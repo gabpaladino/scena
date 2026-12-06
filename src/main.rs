@@ -6,12 +6,14 @@ mod store;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use serde_json::json;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::{
     io::Write,
     path::PathBuf,
     process::{Command, Stdio},
 };
+use uuid::Uuid;
 
 #[derive(Parser)]
 #[command(version, about = "Browse portable HTML in a private local review")]
@@ -26,7 +28,7 @@ enum Operation {
         #[arg(required_unless_present = "review", conflicts_with = "review")]
         file_or_folder: Option<PathBuf>,
         #[arg(long)]
-        review: Option<uuid::Uuid>,
+        review: Option<Uuid>,
         #[arg(long)]
         no_browser: bool,
     },
@@ -40,11 +42,41 @@ enum Operation {
 
 #[derive(Subcommand)]
 enum ThreadCommand {
+    /// Show the current conversation and evidence for a thread.
     Show {
         reference: String,
         #[arg(long)]
         json: bool,
     },
+    /// Post an agent comment on an authored anchor.
+    Comment {
+        review: Uuid,
+        #[arg(long)]
+        anchor: String,
+        #[arg(long)]
+        body: String,
+        /// Reuse this UUID when retrying the same comment.
+        #[arg(long)]
+        attempt: Option<Uuid>,
+    },
+    /// Post an agent reply in an existing conversation.
+    Reply {
+        reference: String,
+        #[arg(long)]
+        body: String,
+        /// Reuse this UUID when retrying the same reply.
+        #[arg(long)]
+        attempt: Option<Uuid>,
+    },
+}
+
+fn thread_reference(reference: &str) -> Result<(Uuid, Uuid)> {
+    let (review, thread) = reference
+        .split_once('/')
+        .context("expected <review>/<thread>")?;
+    let review = Uuid::parse_str(review).context("invalid review ID")?;
+    let thread = Uuid::parse_str(thread).context("invalid thread ID")?;
+    Ok((review, thread))
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -59,21 +91,47 @@ async fn main() -> Result<()> {
             }
             service::serve(&profile, detached).await?
         }
-        Operation::Threads {
-            command: ThreadCommand::Show { reference, json: _ },
-        } => {
-            let (review, thread) = reference
-                .split_once('/')
-                .context("expected <review>/<thread>")?;
-            let review = uuid::Uuid::parse_str(review).context("invalid review ID")?;
-            let thread = uuid::Uuid::parse_str(thread).context("invalid thread ID")?;
-            let owner = owner::start(&profile).await?;
-            println!(
-                "{}",
-                owner
-                    .operation(&format!("threads/{review}/{thread}"), b"")
-                    .await?
-            );
+        Operation::Threads { command } => {
+            let result = match command {
+                ThreadCommand::Show { reference, json: _ } => {
+                    let (review, thread) = thread_reference(&reference)?;
+                    owner::start(&profile)
+                        .await?
+                        .operation(&format!("threads/{review}/{thread}"), b"")
+                        .await?
+                }
+                ThreadCommand::Comment {
+                    review,
+                    anchor,
+                    body,
+                    attempt,
+                } => {
+                    let attempt = attempt.unwrap_or_else(Uuid::new_v4).to_string();
+                    owner::start(&profile)
+                        .await?
+                        .operation_json(
+                            &format!("reviews/{review}/threads"),
+                            json!({"attempt":attempt, "anchor":anchor, "body":body}),
+                        )
+                        .await?
+                }
+                ThreadCommand::Reply {
+                    reference,
+                    body,
+                    attempt,
+                } => {
+                    let (review, thread) = thread_reference(&reference)?;
+                    let attempt = attempt.unwrap_or_else(Uuid::new_v4).to_string();
+                    owner::start(&profile)
+                        .await?
+                        .operation_json(
+                            &format!("threads/{review}/{thread}/replies"),
+                            json!({"attempt":attempt, "body":body}),
+                        )
+                        .await?
+                }
+            };
+            println!("{result}");
         }
         Operation::Stop => owner::stop(&profile).await?,
         Operation::Open {
@@ -97,7 +155,7 @@ async fn main() -> Result<()> {
                 source: String,
             }
             let review: Registration = serde_json::from_str(&body)?;
-            let id = uuid::Uuid::parse_str(&review.review)?;
+            let id = Uuid::parse_str(&review.review)?;
             let handoff = PathBuf::from(std::ffi::OsString::from_vec(review.launcher));
             let browser_url = url::Url::from_file_path(&handoff)
                 .map_err(|_| anyhow::anyhow!("invalid browser handoff path"))?;

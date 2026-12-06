@@ -22,6 +22,7 @@ type ReviewToolbarProps = {
   hasDraft: boolean
   onExpand: () => void
   onThreads: () => void
+  onIdentity: () => void
   onInspect: () => void
   onText: () => void
   onResume: () => void
@@ -42,7 +43,7 @@ export function statusText(bridge: Pick<PreviewBridge, 'closed' | 'phase'>, conn
 }
 
 export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, threadsButton, drawer,
-                                openCount, canWrite, canPick, hasDraft, onExpand, onThreads, onInspect,
+                                openCount, canWrite, canPick, hasDraft, onExpand, onThreads, onIdentity, onInspect,
                                 onText, onResume }: ReviewToolbarProps) {
   const inspecting = bridge.mode !== 'browse'
   const collapseLabel = expanded ? 'Collapse review controls' : 'Expand review controls'
@@ -67,7 +68,8 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
         <Menu.Portal>
           <Menu.Positioner side="top" align="end" sideOffset={6} className="z-20">
             <Menu.Popup className={menuPopup}>
-              {!canWrite && <div className="px-2.5 py-1 text-xs text-muted">Read-only review</div>}
+              {!canWrite && <div className="px-2.5 py-1 text-xs text-muted">Reviewer access</div>}
+              <Menu.Item className={menuItem} onClick={onIdentity}>Display name</Menu.Item>
               <Menu.Item className={menuItem} onClick={bridge.reload}>
                 {bridge.closed ? 'Open preview' : 'Reload preview'}
               </Menu.Item>
