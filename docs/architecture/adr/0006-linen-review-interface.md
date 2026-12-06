@@ -1,6 +1,6 @@
 # ADR 0006 — Linen review interface
 
-**Status** Accepted
+**Status** Superseded by [ADR 0007](0007-neutral-inbox-review-interface.md).
 
 ## Context
 

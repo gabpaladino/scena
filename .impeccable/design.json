@@ -1,0 +1,275 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T18:35:37+00:00",
+  "title": "Design System: Scena Neutral",
+  "extensions": {
+    "colorMeta": {
+      "frame": {
+        "role": "neutral",
+        "displayName": "Frame",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Border",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Action",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "active": {
+        "role": "neutral",
+        "displayName": "Active",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "on-action": {
+        "role": "neutral",
+        "displayName": "On action",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "avatar": {
+        "role": "neutral",
+        "displayName": "Avatar",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "avatar-alt": {
+        "role": "neutral",
+        "displayName": "Avatar alt",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "selection-dark": {
+        "role": "neutral",
+        "displayName": "Selection dark",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "selection-light": {
+        "role": "neutral",
+        "displayName": "Selection light",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "toolbar-light",
+        "value": "0 10px 32px #0003",
+        "purpose": "Lifts the toolbar and drawer over the artifact in light mode."
+      },
+      {
+        "name": "toolbar-dark",
+        "value": "0 12px 40px #0009",
+        "purpose": "Lifts the toolbar and drawer over the artifact in dark mode."
+      },
+      {
+        "name": "pin",
+        "value": "0 2px 7px #0005",
+        "purpose": "Separates the pin from the artifact."
+      }
+    ],
+    "motion": [
+      {
+        "name": "tooltip-duration",
+        "value": "110ms",
+        "purpose": "Fades the toolbar tooltip on fine-pointer hover and keyboard focus."
+      },
+      {
+        "name": "drawer-in",
+        "value": "150ms cubic-bezier(.2,.8,.25,1)",
+        "purpose": "Reveals the drawer with a short fade and translation."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-drawer",
+        "value": "660px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Inspect button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Toggles target picking in the artifact.",
+      "html": "<button class=\"ds-button\" aria-label=\"Inspect\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6\"/></svg></button>",
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round }"
+    },
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Posts a comment or reply.",
+      "html": "<button class=\"ds-button ds-primary\">Post reply</button>",
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button.ds-primary { background:var(--accent,#242424); color:var(--on,#ffffff); font-weight:670 } .ds-button.ds-primary:enabled:hover { background:var(--accent,#242424); filter:brightness(1.1) }"
+    },
+    {
+      "name": "Comment field",
+      "kind": "input",
+      "refersTo": "comment-field",
+      "description": "Holds the draft comment or reply.",
+      "html": "<textarea class=\"ds-field\" aria-label=\"Reply\" placeholder=\"Write a reply…\"></textarea>",
+      "css": ".ds-field { width:100%; box-sizing:border-box; min-height:54px; padding:8px 10px; resize:vertical; background:var(--wash,#f1f1f1); border:1px solid var(--border,#d2d2d2); border-radius:6px; color:var(--text,#171717); font:1rem/1.4 system-ui,sans-serif } .ds-field::placeholder { color:var(--muted,#505050) } .ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px }"
+    },
+    {
+      "name": "Review toolbar",
+      "kind": "nav",
+      "refersTo": "review-toolbar",
+      "description": "Groups Inspect, Threads, and the collapse handle.",
+      "html": "<div class=\"ds-toolbar\" role=\"group\" aria-label=\"Review tools\"><button class=\"ds-button\" aria-label=\"Inspect\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6\"/></svg></button><button class=\"ds-button\" aria-label=\"Threads, 4 open\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5\"/></svg><span>4</span></button><button class=\"ds-button\" aria-label=\"Collapse review controls\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></button></div>",
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-toolbar { display:inline-flex; gap:2px; padding:2px; border-radius:11px; background:var(--paper,#fafafa); box-shadow:var(--shadow,0 10px 32px #0003); font:.875rem/1.42 system-ui,sans-serif }"
+    },
+    {
+      "name": "Inbox drawer",
+      "kind": "custom",
+      "refersTo": "thread-panel",
+      "description": "Lists open and resolved conversations with target excerpts.",
+      "html": "<section class=\"ds-inbox\" aria-label=\"Inbox\"><h2>Inbox</h2><div role=\"group\" aria-label=\"Thread status\"><button class=\"ds-button\" aria-pressed=\"true\">Open 4</button><button class=\"ds-button\" aria-pressed=\"false\">Resolved 1</button></div><article><strong>Cut over</strong><p>What needs to be true before we send any live traffic to the new service?</p></article></section>",
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-inbox { padding:13px; border-radius:11px; background:var(--paper,#fafafa); color:var(--text,#171717); box-shadow:var(--shadow,0 10px 32px #0003); font:.875rem/1.42 system-ui,sans-serif } .ds-inbox h2 { font-size:.9375rem; margin:0 0 8px } .ds-inbox article { margin-top:8px; padding:10px 0 0; border-top:1px solid var(--border,#d2d2d2) } .ds-inbox p { font-size:.8125rem; color:var(--muted,#505050); margin:4px 0 0 }"
+    }
+  ],
+  "narrative": {
+    "overview": "The approved review interface uses a grayscale Scena shell around the artifact. Let the artifact keep its own typography, colors, and layout. Give it the largest area on the screen. The floating toolbar and thread drawer should leave enough of the artifact visible to follow the conversation.",
+    "dos": [
+      "Do let the artifact choose its own theme.",
+      "Do verify focus and selection against light, dark, and visually dense artifacts."
+    ]
+  }
+}

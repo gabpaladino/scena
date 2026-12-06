@@ -2,19 +2,22 @@
 
 ## Review interface
 
-Use the [architecture tour comments](#architecture-tour-comments) to scope the next pass.
+The [architecture tour comments](#architecture-tour-comments) informed the
+[approved design](DESIGN.md). Use the [runnable prototype](docs/design/neutral-inbox/readme.md)
+as a reference for the implementation.
 
-- [ ] Refine the Inspect bottom bar and clarify what Pick text, Parent, Child, and Overlap do.
-- [ ] Simplify the thread panel and make the comment, status, and actions easier to scan.
+- [ ] Implement the Neutral shell, collapsible toolbar, and Inspect toggle with direct selection.
+- [ ] Implement the Inbox, on-artifact pins, and persistent reply composer.
+- [ ] Verify both artifact themes, narrow touch layouts, and keyboard focus in the actual review.
 - [ ] Ask for the reviewer's name once and remember it for later reviews in the same browser.
-- [ ] Show how an artifact can use its own palette inside the Linen review shell. The tour's
-  palette resembled Linen, so the difference was hard to see.
 
 ## Frontend rewrite
 
-- [ ] Rewrite the review frontend from the ground up. Break up the single-file
+The frontend rewrite merged in [PR #1](https://github.com/vmarcosp/scena/pull/1).
+
+- [x] Rewrite the review frontend from the ground up. Break up the single-file
   implementation into feature modules and shared components.
-- [ ] Use Tailwind CSS for styling and Base UI for component primitives.
+- [x] Use Tailwind CSS for styling and Base UI for component primitives.
 
 ## Distribution
 

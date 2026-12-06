@@ -8,10 +8,19 @@
 | [Local review implementation](delivery/local-review/implementation.md) | What shipped, how to run it, and what passed verification. |
 | [Local review design](delivery/local-review/design.md) | Initial commands, boundaries, data, and implementation slices. |
 | [Artifact authoring](product/artifact-authoring.md) | The two starters, what authors can change, and what the Scena skill teaches. |
-| [Review interface](product/review-ui.md) | Inspect mode, element and text selection, and a visual direction for the app. |
+| [Review interface](product/review-ui.md) | Approved Inspect, Inbox, and pin behavior for the next interface. |
+| [Neutral Inbox prototype](design/neutral-inbox/readme.md) | Runnable reference for the approved review interface. |
 | [Architecture](architecture/readme.md) | The stack, preview boundary, comment anchors, and the three deployment modes. |
 | [Architecture decisions](architecture/adr/readme.md) | Accepted decisions and the reasoning behind them. |
 
 The [interactive architecture proposal](architecture/index.html) gives a shorter walkthrough for browsing on a phone.
 
-The [color studies](architecture/visual/index.html) and [review mockups](architecture/visual/mockups.html) open with Linen, the selected palette. The other palettes remain available for comparison.
+The [color studies](architecture/visual/index.html) and [review mockups](architecture/visual/mockups.html) record the palette comparison for the original local release. They open with Linen.
+
+To use Impeccable in Codex, install the project skill from the repository root.
+
+```sh
+npx --yes impeccable@4.13.2 install --yes --providers=codex --scope=project --no-hooks
+```
+
+The local skill reads [PRODUCT.md](../PRODUCT.md) and [DESIGN.md](../DESIGN.md).

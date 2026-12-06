@@ -9,4 +9,5 @@ These decisions set the direction for Scena. The [local release design](../../de
 | [0003](0003-isolated-preview.md) | Isolated browser preview and a read-oriented bridge |
 | [0004](0004-review-identity-and-anchors.md) | Review identity and comment anchors across edits |
 | [0005](0005-deployment-modes.md) | One review authority across local, tunnel, and team hosting |
-| [0006](0006-linen-review-interface.md) | Linen review interface and floating controls |
+| [0006](0006-linen-review-interface.md) | Linen review interface and floating controls (superseded) |
+| [0007](0007-neutral-inbox-review-interface.md) | Neutral review controls, Inbox, and pins |

@@ -63,7 +63,7 @@ Expose a way to close or reload an unresponsive preview. Report when a page requ
 
 ## Visual contract
 
-Use Linen for the shell and preserve the artifact’s own styles. Follow the [selection flow and tokens](../../product/review-ui.md) and the [live mockup](../../architecture/visual/mockups.html) for floating commands and the compact panel. Treat the mockup as interaction evidence for its two fixtures. Use real touch and keyboard tests to settle focus, scrolling, and composer placement.
+Use Linen for the shell and preserve the artifact’s own styles. Follow the [Linen decision](../../architecture/adr/0006-linen-review-interface.md) and the [live mockup](../../architecture/visual/mockups.html) for floating commands and the compact panel. Treat the mockup as interaction evidence for its two fixtures. Use real touch and keyboard tests to settle focus, scrolling, and composer placement.
 
 ## Work breakdown for the run
 

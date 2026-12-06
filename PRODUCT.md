@@ -1,0 +1,33 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+The primary user is an artifact author who works with a coding agent. The author opens a technical proposal, prototype, or dashboard in a browser and reviews it in use. Invited reviewers are a secondary audience for browser-link sharing.
+
+## Product Purpose
+
+An author can step through a migration diagram, comment on the cutover step, and ask their agent to address that comment. The agent can find the target from the thread. The author sees the updated artifact in the open review and decides whether the change answers the comment.
+
+## Operating Context
+
+The local review runs on the author's machine. The author opens an artifact with `/scena` and asks their usual agent to answer a comment, propose a change, or edit the artifact. Scena reloads the open review when the files change. [Local review implementation](docs/delivery/local-review/implementation.md)
+
+## Capabilities and Constraints
+
+- Artifact files and local review comments stay on the author's machine. The author can copy or version the files and open the artifact outside Scena.
+- Browse mode preserves the artifact's normal interactions. Inspect mode lets the reviewer attach a comment to a rendered element or a passage of text.
+- When a revision removes a target or makes it ambiguous, keep the thread and its original context available.
+- The review shell leaves the artifact in control of its own layout, type, colors, and color scheme. [Review interface](docs/product/review-ui.md)
+- Browser-link sharing and team-hosted reviews are roadmap milestones. [Roadmap](docs/product/roadmap.md)
+
+## Product Principles
+
+- Review the artifact in use. Give it the space and controls needed to try the interaction under discussion.
+- Keep feedback tied to what the reviewer saw. They should be able to reopen a thread and recover its context after an edit.
+- Let authors control their files, choose their coding agent, and decide which feedback to act on.
