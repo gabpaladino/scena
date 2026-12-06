@@ -1,8 +1,10 @@
 """Exercise the built Scena binary with Chromium and ChromeDriver on Linux."""
+import argparse
 import json
 import os
 import shutil
 import shlex
+import socket
 from pathlib import Path
 import subprocess
 import tempfile
@@ -268,7 +270,8 @@ def check_evidence(proposal, js, visit, pick, click, key, enter_text, button, fr
                         '#ink{position:absolute;top:5px;left:12px;font:80px serif}'
                         '#tiny{position:absolute;top:12px;font:4px serif}</style>'
                         '<span id="tiny">X</span><span id="ink">f</span>'
-                        '<script>tiny.style.left=(12+Math.ceil(ink.getBoundingClientRect().width))+"px"</script>',
+                        '<script>document.fonts.ready.then(() => { '
+                        'tiny.style.left=(12+Math.ceil(ink.getBoundingClientRect().width))+"px"; })</script>',
                         "f", True),
         ("generated-overhang", '<style>button{position:relative;width:400px;height:140px}'
                                '#ink{position:absolute;top:5px;left:12px;font:80px serif}'
@@ -420,19 +423,22 @@ def check_evidence(proposal, js, visit, pick, click, key, enter_text, button, fr
         visit(source)
         button("Inspect")
         frame()
+        wait_for(lambda: js("return document.readyState === 'complete'"))
         if name == "escaped-label":
             assert js("""const suffix = document.querySelector('#escape')
                 const rect = suffix.getBoundingClientRect()
                 return rect.left > suffix.parentElement.getBoundingClientRect().right &&
                     document.elementFromPoint(rect.left+1, rect.top+1) === suffix""")
         if name in ("italic-ink", "upright-ink", "generated-overhang", "scaled-ink"):
-            assert js("""const ink = document.querySelector('#ink')
+            def ink_overhangs_label():
+                return js("""const ink = document.querySelector('#ink')
                 const ctx = document.createElement('canvas').getContext('2d')
                 ctx.font = getComputedStyle(ink).font
                 const inkRect = ink.getBoundingClientRect(), label = tiny.getBoundingClientRect()
                 return inkRect.right <= label.left + 1 &&
                     inkRect.left + (ink.parentElement.id === 'scaled' ? 5 : 1) *
                         ctx.measureText(ink.textContent || 'last f').actualBoundingBoxRight > label.left""")
+            wait_for(ink_overhangs_label)
         if name == "animated-cover":
             assert js("return document.getAnimations().some(a => a.playState === 'running')")
         if name == "offscreen-generated-cover":
@@ -614,16 +620,35 @@ def check_evidence(proposal, js, visit, pick, click, key, enter_text, button, fr
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", nargs=3, type=Path, metavar=("BINARY", "SKILL_DIR", "PROPOSAL"),
+                        help="use an installed binary, skill directory, and packaged Cutover fixture")
+    args = parser.parse_args()
+    if args.installed:
+        binary, skill, fixture = (path.resolve(strict=True) for path in args.installed)
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            parser.error("BINARY must be an executable file")
+        if not (skill / "SKILL.md").is_file() or not fixture.is_file():
+            parser.error("SKILL_DIR must contain SKILL.md and PROPOSAL must be a file")
+    else:
+        binary, fixture = ROOT / "target/debug/scena", ROOT / "poc/proposal.html"
+
     with tempfile.TemporaryDirectory() as temp:
         env = dict(os.environ, XDG_RUNTIME_DIR=temp + "/runtime", XDG_STATE_HOME=temp + "/state #private")
         env.pop("SCENA_PROFILE", None)
         Path(env["XDG_RUNTIME_DIR"]).mkdir()
-        binary = ROOT / "target/debug/scena"
+        if args.installed:
+            profile = Path(temp) / "profile #private"
+            profile.mkdir(mode=0o700)
+            env.update(SCENA_PROFILE=str(profile), PATH=str(binary.parent))
+            assert all(shutil.which(tool, path=env["PATH"]) is None for tool in ("node", "npm"))
+            print(f"Installed binary {binary}; private temporary profile; node and npm absent from Scena PATH.")
+
+        def scena(*command):
+            return subprocess.check_output([binary, *command], env=env, cwd=temp, text=True)
 
         def open_artifact(source):
-            output = subprocess.check_output(
-                [binary, "open", "--no-browser", source], env=env, cwd=temp, text=True
-            )
+            output = scena("open", "--no-browser", source)
             review, browser_url, _ = output.splitlines()
             assert review.startswith("Review ") and browser_url.startswith("file:///")
             return browser_url
@@ -632,6 +657,7 @@ def main():
             ["chromedriver", "--port=0"], stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True,
         )
+        owner_stopped = False
         try:
             for line in driver.stdout:
                 if "started successfully on port" in line:
@@ -708,12 +734,70 @@ def main():
                 element = call(prefix + "/element", {"using": "css selector", "value": selector})
                 call(prefix + "/element/" + next(iter(element.values())) + "/value", {"text": body})
 
+            def key(value):
+                call(prefix + "/actions", {"actions": [{"type": "key", "id": "keyboard",
+                     "actions": [{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}]}]})
+
+            def browse_proposal():
+                for step, section, expected in [
+                    ("cutover", "switch", "Route new traffic to the replacement service."),
+                    ("replicate", "replication", "Replicate traffic to the new service."),
+                ]:
+                    click("#" + step)
+                    assert js("return [...document.querySelectorAll('[data-step][aria-pressed=true]')].map(el => el.id)") == [step]
+                    assert js("return [...document.querySelectorAll('body > section')].filter(el => el.checkVisibility()).map(el => el.id)") == [section]
+                    assert js("return document.getElementById(arguments[0]).textContent", section) == expected
+
             try:
                 print("Chromium", session["capabilities"]["browserVersion"])
                 call(prefix + "/goog/cdp/execute", {"cmd": "Emulation.setEmulatedMedia",
                      "params": {"features": [{"name": "prefers-color-scheme", "value": "dark"}]}})
+                if args.installed:
+                    document = Path(temp) / "document.html"
+                    shutil.copyfile(skill / "assets/document/index.html", document)
+                    visit(document)
+                    wait_for(ready)
+                    frame()
+                    assert js("return document.querySelector('h1').textContent") == "Move Northstar in stages"
+                    assert js("return document.querySelectorAll('table tbody tr').length") == 3
+                    wait_for(lambda: js("return document.querySelector('#decision').checkVisibility()"))
+                    top()
+
+                    simulator = Path(temp) / "simulator.html"
+                    shutil.copyfile(skill / "assets/interactive/index.html", simulator)
+                    visit(simulator)
+                    wait_for(ready)
+                    frame()
+                    assert js("return document.querySelector('#traffic-split').textContent.includes('Northstar 5%')")
+                    click('#advance')
+                    assert js("return document.querySelector('[aria-current=step]').textContent") == "Expand · 25%"
+                    click('input[value=degraded]')
+                    assert js("return document.querySelector('#advance').disabled")
+                    assert js("return document.querySelector('#health').textContent.includes('Both checks fail')")
+                    js("document.querySelector('#reset').focus()")
+                    key("\ue007")
+                    assert js("return document.querySelector('[aria-current=step]').textContent") == "Canary · 5%"
+                    assert js("return document.querySelector('input[value=healthy]').checked && !document.querySelector('#advance').disabled")
+                    top()
+
+                    existing = Path(temp) / "existing.html"
+                    existing_html = ('<!doctype html><meta charset="utf-8"><title>Existing page</title>'
+                                     '<link rel="icon" href="data:image/png;base64,'
+                                     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQaEgAAAHcAQm9Ii4YAAAAAElFTkSuQmCC">'
+                                     '<h1>Independent HTML file</h1>')
+                    existing.write_text(existing_html)
+                    visit(existing)
+                    wait_for(ready)
+                    frame()
+                    assert js("return document.querySelector('h1').textContent") == "Independent HTML file"
+                    assert js("""const icon = new Image(); icon.src = document.querySelector('link[rel=icon]').href;
+                        return icon.decode().then(() => icon.naturalWidth === 1 && icon.naturalHeight === 1)""")
+                    assert existing.read_text() == existing_html
+                    top()
+                    print("Both installed starters and the existing HTML reached Ready. Simulator advance, blocked state and keyboard reset passed. PNG decoded.")
+
                 proposal = Path(temp) / "proposal.html"
-                shutil.copyfile(ROOT / "poc/proposal.html", proposal)
+                shutil.copyfile(fixture, proposal)
                 with proposal.open("a") as source:
                     source.write("""<script>if (location.hash === '#silent') {
                         const parse = JSON.parse;
@@ -736,15 +820,8 @@ def main():
                 preview_url = js("return document.querySelector('iframe').src")
                 call(prefix + "/frame", {"id": 0})
                 wait_for(lambda: js("return matchMedia('(prefers-color-scheme: dark)').matches"))
-                for step, section, expected in [
-                    ("cutover", "switch", "Route new traffic to the replacement service."),
-                    ("replicate", "replication", "Replicate traffic to the new service."),
-                ]:
-                    click("#" + step)
-                    assert js(f"return document.getElementById('{step}').getAttribute('aria-pressed')") == "true"
-                    assert js(f"return document.getElementById('{section}').checkVisibility()")
-                    assert js(f"return document.getElementById('{section}').textContent") == expected
-                    print(step, "pressed;", expected)
+                browse_proposal()
+                print("Browse switched to Cutover and back to Replicate.")
                 js("""const anchor=document.querySelector('#cutover');
                       const scroll=document.createElement('div');
                       scroll.id='steps-scroll';
@@ -779,7 +856,8 @@ def main():
                 js("window.editDraft('🍋'.repeat(8192))")
                 assert not js("return document.querySelector('section button').disabled")
                 js("window.editDraft('')")
-                enter_text("Explain the rollback.")
+                comment = "Where do we check whether it’s safe to switch traffic?"
+                enter_text(comment)
                 # Stall the response after commit until the request deadline expires.
                 js("""const request = window.fetch;
                       window.fetch = async (...args) => {
@@ -794,7 +872,7 @@ def main():
                         return response;
                       }""")
                 button("Post comment")
-                wait_for(lambda: js("return document.querySelector('textarea')?.value === 'Explain the rollback.'"))
+                wait_for(lambda: js("return document.querySelector('textarea')?.value === arguments[0]", comment))
                 wait_for(lambda: js("return document.querySelector('[role=alert]')?.textContent.includes('unconfirmed')"))
                 button("Retry comment")
                 wait_for(lambda: js("return !document.querySelector('textarea')"))
@@ -825,19 +903,32 @@ def main():
                 top()
                 wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
                 reference = js("return document.querySelector('[data-testid=reference]').textContent")
+
+                def lookup(ref=reference):
+                    return json.loads(scena("threads", "show", ref, "--json"))
+
                 def attached():
-                    output = subprocess.check_output(
-                        [binary, "threads", "show", reference, "--json"], env=env, cwd=temp
-                    )
-                    return json.loads(output)["current_target_status"] == "attached"
+                    result = lookup()
+                    return result if result["current_target_status"] == "attached" else None
+
                 frame()
                 js("""window.lookupMutations = 0;
                       new MutationObserver(records => window.lookupMutations += records.length)
                         .observe(document.documentElement, {childList:true, subtree:true, attributes:true})""")
                 top()
-                wait_for(attached)
+                result = wait_for(attached)
                 frame()
                 assert js("return window.lookupMutations") == 0
+                assert result["schema_version"] == 1
+                assert [result["review"], result["thread"]] == reference.split("/")
+                assert result["lifecycle"] == "open" and result["source_status"] == "available"
+                assert result["original_target"]["anchor"] == "cutover"
+                assert result["original_target"]["label"] == "2. Cut over"
+                assert result["quoted_content"]["body"] == comment
+                assert result["revision"] == result["current_revision"]
+                assert result["source_path"] == str(proposal)
+                assert bytes(result["source_path_bytes"]) == os.fsencode(proposal)
+                print("Version 1 lookup matched the reference, Cutover target, revision, comment and canonical source.")
                 js("""document.querySelector('#cutover').textContent='Replacement';
                       document.querySelector('#steps-scroll').scrollTop=300""")
                 top()
@@ -922,9 +1013,6 @@ def main():
                 alias = alias_dir / "proposal.html"
                 os.link(proposal, alias)
                 accepted = proposal.read_text()
-                def lookup(ref=reference):
-                    return json.loads(subprocess.check_output(
-                        [binary, "threads", "show", ref, "--json"], env=env, cwd=temp))
                 alias.write_text('<img src="unavailable.png">')
                 assert lookup()["source_status"] == "invalid"
                 wait_for(lambda: js("return document.body.textContent.includes('Invalid source')"))
@@ -935,7 +1023,19 @@ def main():
                 frame()
                 assert js("return !!document.querySelector('#hardlink-save')")
                 top()
-                subprocess.run([binary, "stop"], env=env, check=True)
+                if args.installed:
+                    copy_dir = Path(temp) / "copy"
+                    copy_dir.mkdir()
+                    duplicate = copy_dir / proposal.name
+                    shutil.copyfile(proposal, duplicate)
+                    visit(duplicate)
+                    wait_for(ready)
+                    assert js("return location.pathname.split('/').at(-1)") != reference.split("/")[0]
+                    button("Threads")
+                    assert js("return document.querySelectorAll('article').length") == 0
+                    print("An equal-byte copy opened a separate review with no threads.")
+
+                scena("stop")
                 proposal.unlink()
                 source_link.unlink()
                 shutil.rmtree(env["XDG_RUNTIME_DIR"])
@@ -943,7 +1043,7 @@ def main():
                 wait_for(lambda: js("return document.querySelector('#recovery')?.checkVisibility()"))
                 recovery = shlex.split(js("return document.querySelector('#recovery code').textContent"))
                 assert recovery == ["scena", "open", "--review", reference.split("/")[0], "--no-browser"]
-                reopened = subprocess.check_output([binary, *recovery[1:]], env=env, text=True)
+                reopened = scena(*recovery[1:])
                 assert reopened.splitlines()[0] == "Review " + reference.split("/")[0]
                 assert lookup()["source_status"] == "unavailable"
                 call(prefix + "/url", {"url": reopened.splitlines()[1]})
@@ -966,10 +1066,6 @@ def main():
                 wait_for(lambda: thread_state() == "Open")
                 assert lookup()["lifecycle"] == "open"
                 print("CLI reconciliation updated the live shell. Launcher recovery restored Browse and owner writes after source loss.")
-                def key(value):
-                    call(prefix + "/actions", {"actions": [{"type": "key", "id": "keyboard",
-                         "actions": [{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}]}]})
-
                 check_evidence(proposal, js, visit, pick, click, key, enter_text, button, frame, top, wait_for, lookup)
                 boxless = Path(temp) / "boxless-navigation.html"
                 boxless.write_text('<button id="start" data-scena-anchor>Start</button>'
@@ -1107,14 +1203,47 @@ def main():
                 print("Readiness timeout showed Reload and Close. Close removed the frame.")
                 visit(routed)
                 wait_for(ready)
-                check_reconnect(js("return location.href"), routed,
+                direct_review_url = js("return location.href")
+                check_reconnect(direct_review_url, routed,
                                 lambda url: call(prefix + "/url", {"url": url}), js, frame, top)
+                if args.installed:
+                    offline_dir = Path(temp) / "offline"
+                    offline_dir.mkdir()
+                    offline_file = offline_dir / fixture.name
+                    shutil.copyfile(fixture, offline_file)
+                    listener = urlsplit(direct_review_url)
+                    assert listener.hostname == "127.0.0.1" and listener.port is not None
+
+                    def listener_closed():
+                        try:
+                            with socket.create_connection((listener.hostname, listener.port), timeout=0.2):
+                                return False
+                        except ConnectionRefusedError:
+                            return True
+
+                    assert not listener_closed()
+                    scena("stop")
+                    owner_stopped = True
+                    wait_for(listener_closed)
+                    probe_url = f"http://127.0.0.1:{port}/status"
+                    probe = "return fetch(arguments[0], {mode:'no-cors', cache:'no-store'}).then(() => true, () => false)"
+                    call(prefix + "/url", {"url": probe_url})
+                    assert js(probe, probe_url)
+                    call(prefix + "/chromium/network_conditions", {"network_conditions": {
+                        "offline": True, "latency": 0, "download_throughput": 0, "upload_throughput": 0}})
+                    call(prefix + "/url", {"url": offline_file.as_uri()})
+                    assert js("return location.href") == offline_file.as_uri()
+                    call("/status")  # Confirm the host can still reach the probe endpoint.
+                    assert not js(probe, probe_url)
+                    browse_proposal()
+                    print("Scena stopped and its loopback listener closed. The packaged proposal copy switched steps with Chromium offline.")
             finally:
                 call(prefix, method="DELETE")
         finally:
             driver.terminate()
             driver.wait(timeout=10)
-            subprocess.run([binary, "stop"], env=env, check=False)
+            if not owner_stopped:
+                subprocess.run([binary, "stop"], env=env, cwd=temp, check=False)
 
 
 if __name__ == "__main__":

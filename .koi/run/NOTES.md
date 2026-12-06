@@ -15,3 +15,9 @@ _(empty at begin)_
 
 - Use the production private launcher from `scena open --no-browser` for browser QA. A persisted review can be reopened with `scena open --review <id> --no-browser` after source loss. Use disposable XDG paths in tests.
 - Automatic evidence covers a bounded presentation subset. Authored anchors with uncertain paint need reviewer context and stay in Needs review. P4 extends selection and attachment while preserving that fallback and the original evidence.
+
+## P2
+
+- Build the x86-64 Linux package with `./package-linux.sh`. Install the binary and copy the complete skill into `.agents/skills/scena/` in a clean QA project. See the [installation guide](../../INSTALL.md).
+- For checkpoint A, launch both authenticated Codex conversations from the QA project with the same absolute, private `SCENA_PROFILE`. Give the second conversation the full `<review>/<thread>` reference as its review context. The orchestrator verifies the walkthrough before the run continues. See the [checkpoint A checklist](../../docs/delivery/local-review/IMPLEMENTATION.md#checkpoint-a-checklist-for-p3).
+- The installed Chromium suite passed with Node and npm absent from Scena's `PATH`. It opened both starters and an existing file with an embedded PNG favicon. It also exercised the copied Cutover fixture offline after Scena stopped. See the [installed smoke results](../../docs/delivery/local-review/IMPLEMENTATION.md#archive-and-installed-browser-smoke).

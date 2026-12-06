@@ -397,8 +397,55 @@ fn portable_boundaries() {
     fs::write(&file, local).unwrap();
     url(p.open(&file));
     assert_eq!(fs::read_to_string(&file).unwrap(), local);
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQaEgAAAHcAQm9Ii4YAAAAAElFTkSuQmCC";
+    for (name, rel) in [
+        ("icon.html", "icon"),
+        ("shortcut.html", " ShOrTcUt&#9;\u{c}IcOn\n"),
+    ] {
+        let icon = p.dir.path().join(name);
+        let html = format!("<link rel='{rel}' href='dAtA:ImAgE/PNG;base64,{PNG}'><p>Icon</p>");
+        fs::write(&icon, &html).unwrap();
+        url(p.open(&icon));
+        assert_eq!(fs::read_to_string(&icon).unwrap(), html);
+    }
     for (input, dependency) in [
         ("<img src='photo.png'>", "photo.png"),
+        (
+            "<link rel='icon' href='https://example.test/favicon.png'>",
+            "https://example.test/favicon.png",
+        ),
+        (
+            "<link rel='shortcut icon' href='favicon.png'>",
+            "favicon.png",
+        ),
+        (
+            "<link rel='icon' type='image/png' href='data:text/plain,hello'>",
+            "data:text/plain",
+        ),
+        (
+            "<link rel='icon' href='data:image/;base64,AA=='>",
+            "data:image/;base64",
+        ),
+        (
+            "<link rel='icon' href='data:image/png&nbsp;;base64,AA=='>",
+            "data:image/png",
+        ),
+        (
+            "<link rel='stylesheet' href='data:image/png;base64,AA=='>",
+            "data:image/png",
+        ),
+        (
+            "<link rel='icon preload' href='data:image/png;base64,AA=='>",
+            "data:image/png",
+        ),
+        (
+            "<link rel='shortcut&nbsp;icon' href='data:image/png;base64,AA=='>",
+            "data:image/png",
+        ),
+        (
+            "<svg><link rel='icon' href='data:image/png;base64,AA=='/></svg>",
+            "data:image/png",
+        ),
         (
             "<img srcset='data:image/png;base64,AA== 1x, missing.png 2x'>",
             "missing.png",

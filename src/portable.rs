@@ -75,6 +75,40 @@ fn html_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c')
 }
 
+fn embedded_icon(rel: &str, href: &str) -> bool {
+    let mut tokens = rel.split(html_space).filter(|token| !token.is_empty());
+    let mut first = tokens.next();
+    if first.is_some_and(|token| token.eq_ignore_ascii_case("shortcut")) {
+        first = tokens.next();
+    }
+    if !first.is_some_and(|token| token.eq_ignore_ascii_case("icon")) || tokens.next().is_some() {
+        return false;
+    }
+
+    let href = href.trim_matches(html_space);
+    let href = href.split_once('#').map_or(href, |(url, _)| url);
+    let Some((header, _)) = href.split_once(',') else {
+        return false;
+    };
+    let Some((scheme, metadata)) = header.split_once(':') else {
+        return false;
+    };
+    let media_type = metadata
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim_matches([' ', '\t', '\r', '\n']);
+    let Some((kind, subtype)) = media_type.split_once('/') else {
+        return false;
+    };
+    scheme.eq_ignore_ascii_case("data")
+        && kind.eq_ignore_ascii_case("image")
+        && !subtype.is_empty()
+        && subtype
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
+}
+
 fn validate_srcset(mut input: &str) -> Result<()> {
     loop {
         input = input.trim_start_matches(|c| html_space(c) || c == ',');
@@ -289,6 +323,12 @@ pub fn load(path: &Path) -> Result<Document> {
                 let name = attr.name();
                 let value = unescape_attribute(attr.value());
                 match name.as_str() {
+                    "href"
+                        if tag == "link"
+                            && el.namespace_uri() == "http://www.w3.org/1999/xhtml"
+                            && el.get_attribute("rel").is_some_and(|rel| {
+                                embedded_icon(&unescape_attribute(rel), &value)
+                            }) => {}
                     "src" | "href" | "xlink:href" | "poster" | "background" | "action"
                     | "formaction"
                         if !supported_resource(&tag, &name, &value) =>

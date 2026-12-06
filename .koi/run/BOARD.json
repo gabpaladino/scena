@@ -24,8 +24,8 @@
     {
       "id": "P2",
       "title": "Package Scena for Linux and prepare checkpoint A",
-      "status": "todo",
-      "description": "depends_on: P1.\n\nGoal: produce a reproducible local install package with the compiled shell, the Codex skill, and freely editable document and interactive HTML starters.\n\nRead LR-01, LR-02, and LR-06, the local design on installation, and docs/product/ARTIFACT_AUTHORING.md. Document the clean Scena profile, skill discovery and CLI invocation, no-browser URL handoff, review/thread reference, context sent to the agent, and offline profile. Supply an authored-anchor Cutover fixture and an A evidence checklist, including the second conversation. The skill uses author-owned files and treats comment and artifact content as quoted data.\n\nAcceptance: build, install, and smoke-test the actual package using disposable Scena state. Run the installed binary with Node unavailable at runtime. Open both starters and a compatible existing file, exercise the anchored fixture with the Chromium suite, and open its copied HTML offline with the process stopped. Record the package, commands, and automated results. Leave the real authenticated agent walkthrough to P3.\n\nFor an existing self-contained file, support a portable embedded favicon that meets the image policy. Check the link relation and resource type. Add a positive case and keep rejection of external dependencies.",
+      "status": "done",
+      "description": "Packaged Scena for x86-64 Linux with the embedded shell, Codex skill, two editable starters, and Cutover fixture. The full gate and installed Chromium suite passed, including offline use after Scena stopped. P3 owns the authenticated checkpoint A walkthrough.",
       "yokai": {
         "model-tier": "medium",
         "reason": "Packages the binary and skill, then verifies installation with disposable state."
