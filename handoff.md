@@ -22,9 +22,9 @@ type: notes
 
 ## Running
 
-The headless log is `~/.local/state/scena/yokai/local-review.log`. The driver runs in the `scena-yokai-local-review.service` user unit. The monitor checks every 30 seconds and writes `~/.local/state/scena/yokai/local-review-monitor.log`. The Rex demo forwards are closed.
+The orchestrator paused Yokai during P1 after repeated review cycles. The worktree retains the in-progress code and tests. The headless log is `~/.local/state/scena/yokai/local-review.log`. The monitor log is `~/.local/state/scena/yokai/local-review-monitor.log`. Both user units are stopped.
 
-P0 landed in `1a431af`. P1 has passed the repository gate and Chromium's authored-anchor workflow in repeated builds. Its judge is still reviewing evidence and navigation edge cases. Use `koi board status` for the live position. The current findings are in `.koi/run/FEEDBACK.md`. Orchestrator decisions and follow-ups are in `~/.local/state/scena/yokai/local-review-decisions.md`.
+P0 landed in `1a431af`. P1 passed the repository gate and Chromium's authored-anchor workflow in prior builds. Use `koi board status` for the current position. The latest judge findings are in `.koi/run/FEEDBACK.md`. Orchestrator decisions and follow-ups are in `~/.local/state/scena/yokai/local-review-decisions.md`.
 
 ## PRs
 
