@@ -34,7 +34,7 @@ The first delivery proves the installed Codex CLI loop on Linux and general Insp
 - **Target resolution.** Match an authored anchor only with consistent context. In general Inspect, use context with element locators or text quotes. Attach automatically when the evidence supports a unique match. Show ambiguous, removed, and temporarily unavailable targets with original context. An explicit confirmation records a new attachment in the current revision and preserves the original evidence.
 - **Artifact actions.** Selecting a target and revealing a thread use highlight and scroll. Both preserve artifact action state. Browse keeps native interactions available.
 - **Install A.** Package the Linux binary with the UI and supply the Codex skill and two editable starters in the same local install package. Record a clean Scena profile, a new authenticated Codex CLI conversation, installed entry points, and offline portability separately from automated evidence.
-- **Inspect B.** Automate Chromium coverage and record a separate physical iOS Safari result. The orchestrator confirms the operator and a private temporary test path at B. Keep Scena bound to loopback and avoid a public endpoint.
+- **Inspect B.** Automate Chromium coverage and record a separate physical iOS Safari result. The orchestrator confirms the operator and a private temporary test path at B. Keep Scena bound to loopback and avoid a public endpoint. Prepare a document, an interactive authored-anchor proposal, and a generated unmarked artifact. The tester also generates a fresh artifact with the installed skill.
 
 ## Design contract
 
@@ -81,7 +81,7 @@ Run from the repository root. Install the locked web dependencies with `npm --pr
 
 Each command must exit 0. Phase cards also require specific service or browser coverage. Record the real browser command and results once the suite exists. Review any proposed addition to the unattended gate separately.
 
-Record install A and physical iOS B evidence and human approval separately. Automation alone leaves those cards pending.
+Record checkpoint A from the real Codex CLI and browser flow. The orchestrator or delegated QA runs A. Checkpoint B requires physical iOS Safari evidence and the tester’s approval.
 
 ## File map
 
@@ -105,7 +105,7 @@ Record install A and physical iOS B evidence and human approval separately. Auto
 
 - **Branch** Run work on `run/local-review`.
 - **Push policy** Keep commits local. Do not push.
-- **Human approval** Pause at A and B until the matching human record and approval are available.
+- **Human approval** Continue from A after the orchestrator verifies real Codex CLI and browser evidence. Pause at B for the tester’s device result and approval.
 - **Scope** Keep the initial documentation and POCs as evidence. Update the owning document when implementation changes an accepted decision.
 
 ## Code style & commits

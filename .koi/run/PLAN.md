@@ -20,7 +20,7 @@ An authored anchor gives checkpoint A a known target so we can isolate the risk 
 
 General Inspect adds evidence that a DOM path or matching quote alone cannot provide. A nearby duplicate or a changed runtime label can make a target ambiguous while the original comment still makes sense. We keep the original context and allow a deliberate reattachment. Automatic resolution requires a unique match supported by the evidence.
 
-Chromium can repeat save, retry, state, and selection cases in the browser suite. The installed Codex workflow needs a real authenticated conversation, and native selection handles and the software keyboard need a physical iPhone. Separate checkpoints keep the record of human evidence clear.
+Chromium can repeat save, retry, state, and selection cases in the browser suite. The installed Codex workflow needs a real authenticated conversation, and native selection handles and the software keyboard need a physical iPhone. The orchestrator can delegate the installed loop to QA. The final checkpoint waits for the tester’s physical device result.
 
 ## Key decisions
 
@@ -33,7 +33,7 @@ Chromium can repeat save, retry, state, and selection cases in the browser suite
 ## Success criteria
 
 - **A — installed local loop.** On Linux, install into a clean Scena profile and use the actual skill with Codex CLI. Create the proposal, open a review from a terminal without automatic browser launch, and comment on the authored Cutover anchor while its action state stays the same. Give only the thread reference to a new authenticated conversation. Inspect the CLI's versioned JSON, verify the intended edit and live update, then resolve and reopen the thread. Record server lifetime, separate reviews for equal files, restart and source-unavailable recovery, and offline use of the copied HTML after Scena stops.
-- **B — general Inspect.** Use an unmarked second artifact with nested markup, inline SVG, and a control whose visible context changes without a file edit. Verify element and multi-line range selection, conservative handling of moved, removed, hidden, or competing targets, manual reattachment, and stale draft recovery. Record Chromium checks for interaction, keyboard and focus, viewport changes, and the Linen shell around light and dark content. Record physical iOS Safari evidence for tap, scroll, native selection handles, and the software keyboard.
+- **B — general Inspect.** Use an unmarked second artifact with nested markup, inline SVG, and a control whose visible context changes without a file edit. Verify element and multi-line range selection, conservative handling of moved, removed, hidden, or competing targets, manual reattachment, and stale draft recovery. Record Chromium checks for interaction, keyboard and focus, viewport changes, and the Linen shell around light and dark content. Record physical iOS Safari evidence for tap, scroll, native selection handles, and the software keyboard. Bring three artifacts ready to open: a document, the interactive proposal, and a generated unmarked artifact. The tester also generates a fresh artifact with the installed skill.
 
 ## Open questions
 
