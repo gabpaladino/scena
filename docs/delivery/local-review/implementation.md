@@ -412,7 +412,7 @@ The P2 archive and its recorded checksum remain available for checkpoint A prove
 
 Marcos opened the architecture tour inside the production review shell over a private Tailscale
 connection, posted six review comments, and accepted closing the local run. The
-[backlog](../../../BACKLOG.md#architecture-tour-comments) preserves the translated comments and thread IDs.
+[architecture tour comments](#architecture-tour-comments) below preserve the translations and thread IDs.
 To reopen the tour, set `SCENA_PROFILE` to the absolute path of
 `~/.local/state/scena/yokai/architecture-demo/profile` and run
 `scena open --review 529946a7-7c60-468c-81ed-4fee892ec480 --no-browser`.
@@ -423,6 +423,35 @@ created by the tester. The automated Chromium results above cover the browser ch
 
 The private connection was a temporary review setup. The product still binds the owner to loopback.
 Peer invites and team hosting remain future work.
+
+#### Architecture tour comments
+
+These comments are in posting order and translated into US English. All six were open when
+the local review run closed. Review ID `529946a7-7c60-468c-81ed-4fee892ec480`.
+
+Thread `b7d77e35-1312-4531-b0b3-ab1157af7d8e`
+
+> Let's group the improvements based on the comments on the artifact itself.
+
+Thread `5573e247-e125-4abc-9ecb-5b4a59041267`
+
+> We should be able to enter our name once when opening the artifact. We could save it in local storage or something similar.
+
+Thread `649717c0-275a-409c-860c-308211032ffc`
+
+> It looks like the artifact uses the same theme as Scena. The agent should be able to use any colors, right? Scena can keep its default theme.
+
+Thread `3dbe7528-e414-42f4-8a25-a7480c0dc4a5`
+
+> I couldn't figure out how Pick text, Parent, Child, and Overlap work in Inspect.
+
+Thread `5ee11a0f-7a7f-4911-ac7a-cd28f9b510d8`
+
+> The threads UI feels cluttered. There's a lot of information, and we need to rethink how it's organized.
+
+Thread `377fdbd4-8117-4040-8824-40806e107aa5`
+
+> Let's set aside time to refine the Inspect bottom bar.
 
 #### Physical iOS Safari regression checklist
 
