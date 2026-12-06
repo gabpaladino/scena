@@ -2,9 +2,10 @@ import { Button } from '@base-ui/react/button'
 import type { Ref } from 'react'
 
 export const buttonClass = 'review-button min-h-11 min-w-11 max-w-full touch-manipulation ' +
-  'rounded-control px-2.5 py-1 [overflow-wrap:anywhere]'
+  'rounded-control px-2 py-1 [overflow-wrap:anywhere]'
 
 const glyphs = {
+  comment: 'M4 5h16v11H9l-5 4V5Zm5 5.5h6m-3-3v6',
   threads: 'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',
   inspect: 'M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6',
   up: 'm6 15 6-6 6 6',

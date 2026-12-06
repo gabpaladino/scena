@@ -377,7 +377,7 @@ export function ReviewApp() {
       <ArtifactPreview src={review?.preview} bridge={preview} threads={numbered} activeThread={selected}
         space={space} showPins={!inspecting && view.page !== 'compose' && view.page !== 'replace'}
         selectionAction={canPick && inspecting && preview.selection ? {
-          label: view.page === 'pick-replacement' ? 'Use selection' : 'Comment', activate: openComment,
+          kind: view.page === 'pick-replacement' ? 'replacement' : 'comment', activate: openComment,
         } : undefined}
         onOpenThread={openThread} onPinLost={focusToolbar} />
       <DisplayNameDialog open={showIdentity} name={identity.name} container={shell}

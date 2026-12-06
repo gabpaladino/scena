@@ -6,15 +6,18 @@ colors:
   panel: "#202023"
   field: "#17171a"
   border: "#3b3b42"
-  field-border: "#62626d"
+  field-border: "#66666c"
+  focus: "#b5b5bb"
   text: "#f1f1f3"
   muted: "#aeafb9"
   action: "#eeeef0"
   on-action: "#19191c"
-  hover: "#2d2d33"
-  active: "#363640"
-  pressed: "#42424d"
+  hover: "#2c2c2f"
+  active: "#363639"
+  pressed: "#444447"
   disabled: "#92929f"
+  disabled-action: "#b5b5ba"
+  on-disabled-action: "#47474b"
   avatar: "#383840"
   avatar-alt: "#2f2f37"
   accent: "#a4aaff"
@@ -28,15 +31,15 @@ typography:
     lineHeight: 1.4
   control:
     fontFamily: "system-ui, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "0.8125rem"
     lineHeight: 1.42
   conversation:
     fontFamily: "system-ui, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "0.875rem"
     lineHeight: 1.43
   excerpt:
     fontFamily: "system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.75rem"
     lineHeight: 1.35
   quote:
     fontFamily: "system-ui, sans-serif"
@@ -53,9 +56,9 @@ rounded:
   surface: "3px"
 spacing:
   control-gap: "2px"
-  toolbar-gap: "8px"
+  toolbar-gap: "6px"
   shell-inset: "10px"
-  drawer-padding: "13px"
+  drawer-padding: "11px"
 components:
   button:
     textColor: "{colors.action}"
@@ -85,13 +88,13 @@ Use the toolbar to inspect the artifact or open the Inbox. Pins and Inbox rows o
 
 ## Colors
 
-Use graphite surfaces, near-white primary actions, and violet for keyboard focus and Inspect. Keep separate hover, active, pressed, and disabled styles. Use the field border token for input edges and the divider token for surfaces and separators.
+Use graphite surfaces, near-white primary actions, and gray for active controls. A gray outline marks keyboard focus, with a dark outline on filled primary buttons. Disabled primary buttons use a light gray fill and a dark label. Use the field border token for input edges and the divider token for surfaces and separators.
 
-The Inspect fill uses 14% violet opacity. A violet outer stroke and a dark inset stroke keep the edge readable on light and dark artifacts.
+Reserve violet for Inspect outlines and labels. The Inspect fill uses 14% violet opacity. A violet outer stroke and a dark inset stroke keep the edge readable on light and dark artifacts.
 
 ## Typography
 
-Use the platform sans. Set the composer at 16 px, desktop messages at 15 px, and inbox excerpts at 13 px. Use a smaller size for timestamps, pin numbers, and tooltips.
+Use the platform sans. Set the composer at 15 px on desktop and 16 px on phones and touch devices. Set messages at 14 px and Inbox excerpts at 12 px. Use a smaller size for timestamps and pin numbers.
 
 ## Layout
 
@@ -111,7 +114,7 @@ Use 2 px corners for controls, fields, labels, and pins. Use 3 px for the previe
 
 - The collapsed toolbar shows a small chevron at the bottom edge. The face is 21 px tall inside a 48 × 44 px target. The chevron remains the rightmost control in the expanded bar. Give every icon button an accessible name and a visible focus state. Show its tooltip on fine-pointer hover and keyboard focus. Fade the tooltip over 140 ms.
 - **Inspect** toggles between picking a target and using the artifact normally. Hover shows the best available target, its label, and a translucent fill. When the target changes, the highlight moves to the new box over 230 ms. Scroll, resize, and locked selections use the measured box immediately. Click, tap, or activate a focusable target to select it. Prefer a named control or meaningful text or region over a decorative child.
-- In Inspect, keep native drag selection on a precise pointer. On touch, try the native selection handles and provide **Pick text** as a fallback. Show **Comment** beside the selected element or passage. Preserve normal activation outside Inspect.
+- In Inspect, keep native drag selection on a precise pointer. On touch, try the native selection handles and provide **Pick text** as a fallback. Show **Comment** with a speech bubble and plus icon beside the selected element or passage. Preserve normal activation outside Inspect.
 - **Threads** opens the Inbox and shows the number of open threads. Keep the toolbar directly above the drawer while it is open. Move keyboard focus back to a visible control when a surface closes.
 
 ### Inbox and pins
@@ -126,7 +129,7 @@ On first use, offer an optional display name. Open the same dialog from **Previe
 
 ### Motion
 
-Use 180 ms for control feedback and a 70 ms press. Fade in the drawer without moving its bounds. Open the display name dialog over 220 ms and close it over 140 ms. The label follows the Inspect box as it moves. Use immediate state changes when the reviewer requests reduced motion.
+Use 180 ms for control feedback and a 70 ms press. Fade in the drawer without moving its bounds. When the reviewer opens a thread or returns to the Inbox, fade in the new content over 160 ms. The header and reply controls stay in place during the fade. Open the display name dialog over 220 ms and close it over 140 ms. The label follows the Inspect box as it moves. Use immediate state changes when the reviewer requests reduced motion.
 
 ## Do's and Don'ts
 

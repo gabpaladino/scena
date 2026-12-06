@@ -39,14 +39,14 @@ export function DisplayNameDialog({ open, name, container, finalFocus, onSave, o
     <Dialog.Portal container={container} className="contents">
       <Dialog.Backdrop className="identity-backdrop fixed inset-0 z-30" />
       <Dialog.Viewport className="absolute inset-0 z-30 grid place-items-center overflow-auto p-4">
-        <Dialog.Popup className="identity-popup w-full max-w-[400px] rounded-surface border border-solid border-border bg-panel p-5 outline-none"
+        <Dialog.Popup className="identity-popup w-full max-w-[400px] rounded-surface border border-solid border-border bg-panel p-4 outline-none"
           initialFocus={type => type === 'touch' || window.matchMedia('(pointer: coarse)').matches ? true : input.current}
           finalFocus={finalFocus}>
           <div className="-mt-1.5 -mr-1.5 flex items-center justify-between gap-2">
-            <Dialog.Title className="m-0 text-xl leading-tight font-semibold tracking-[-.025em]">Your display name</Dialog.Title>
+            <Dialog.Title className="m-0 text-lg leading-tight font-semibold tracking-[-.025em]">Your display name</Dialog.Title>
             <Dialog.Close render={<IconButton icon="close" label="Close display name" className="shrink-0" />} />
           </div>
-          <Dialog.Description className="mt-1 mb-5 text-sm leading-relaxed text-muted">
+          <Dialog.Description className="mt-0.5 mb-4 text-[.8125rem] leading-relaxed text-muted">
             Choose how your name appears in this review. You can change it later.
           </Dialog.Description>
           <DisplayNameForm input={input} name={name} onSave={onSave} />
@@ -60,13 +60,13 @@ function DisplayNameForm({ input, name, onSave }:
   { input: RefObject<HTMLInputElement | null>, name?: string, onSave: (name: string) => void }) {
   const [draft, setDraft] = useState(name ?? '')
   return <form onSubmit={event => { event.preventDefault(); onSave(draft) }}>
-    <label className="grid gap-2 text-[.8125rem] font-semibold">
+    <label className="grid gap-1.5 text-[.8125rem] font-semibold">
       <span>Display name <span className="font-normal text-muted">(optional)</span></span>
-      <input ref={input} className="review-field min-h-11 w-full rounded-control px-3 text-base font-normal"
+      <input ref={input} className="review-field min-h-11 w-full rounded-control px-2.5 text-sm font-normal phone:text-base touch:text-base"
         autoComplete="nickname" placeholder="Your name" value={draft} onChange={event =>
           setDraft(Array.from(event.target.value.replace(/\p{Cc}/gu, '')).slice(0, 80).join(''))} />
     </label>
-    <div className="mt-4 flex flex-wrap justify-end gap-2">
+    <div className="mt-3 flex flex-wrap justify-end gap-1.5 text-[.8125rem]">
       {name
         ? <Dialog.Close render={<ReviewButton type="button" />}>Cancel</Dialog.Close>
         : <ReviewButton type="button" onClick={() => onSave('')}>Skip</ReviewButton>}

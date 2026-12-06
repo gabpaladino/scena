@@ -10,7 +10,7 @@ The Linen release put review modes and target refinement in the toolbar. During 
 
 Use a grayscale shell and preserve the artifact’s own appearance. Use a collapsible icon toolbar with one Inspect toggle, then let the reviewer select a target directly. Pair a searchable Inbox with numbered pins on the artifact. Place the drawer under the toolbar and keep replies available at the bottom of the conversation.
 
-Graphite updates the shell with dark surfaces, near-square corners, and violet for focus and Inspect. Hover moves the Inspect highlight between targets. The display name opens in a modal dialog. The artifact still sets its own color scheme.
+Graphite uses dark surfaces, near-square corners, and gray focus and active states. Violet marks the Inspect target and its label. Hover moves the Inspect highlight between targets. The display name opens in a modal dialog. The artifact still sets its own color scheme.
 
 ## Consequences
 

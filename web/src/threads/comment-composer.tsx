@@ -11,7 +11,7 @@ type Draft = { body: string, attempt?: Attempt }
 const emptyDraft: Draft = { body: '' }
 export const pickPrompt = 'Pick a target in the current preview.'
 export const composerField = 'review-field block w-full rounded-control ' +
-  'px-2.5 py-2 text-base text-ink placeholder:text-muted'
+  'px-2 py-1.5 text-[.9375rem] text-ink placeholder:text-muted phone:text-base touch:text-base'
 export const composerActions = 'flex flex-wrap items-center justify-end gap-1 phone:[&>button:last-child]:w-full'
 
 export function targetName(target: Target) {
@@ -115,7 +115,7 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
             onChange={event => setManualLabel(event.target.value)} />
         </label>}
     </div>
-    <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-[11px] py-2"
+    <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-2.5 py-1.5"
       onSubmit={event => { event.preventDefault(); void submit() }}>
       {notice && <p role="alert" className="my-1 text-xs">{notice}</p>}
       <textarea aria-label="Comment" aria-describedby={excess > 0 ? 'comment-limit' : undefined} aria-invalid={excess > 0}

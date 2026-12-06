@@ -34,15 +34,18 @@
     --graphite-panel: #202023;
     --graphite-field: #17171a;
     --graphite-border: #3b3b42;
-    --graphite-field-border: #62626d;
+    --graphite-field-border: #66666c;
+    --graphite-focus: #b5b5bb;
     --graphite-text: #f1f1f3;
     --graphite-muted: #aeafb9;
     --graphite-action: #eeeef0;
     --graphite-on-action: #19191c;
-    --graphite-hover: #2d2d33;
-    --graphite-active: #363640;
-    --graphite-pressed: #42424d;
+    --graphite-hover: #2c2c2f;
+    --graphite-active: #363639;
+    --graphite-pressed: #444447;
     --graphite-disabled: #92929f;
+    --graphite-disabled-action: #b5b5ba;
+    --graphite-on-disabled-action: #47474b;
     --graphite-avatar: #383840;
     --graphite-avatar-alt: #2f2f37;
     --graphite-accent: #a4aaff;
@@ -54,14 +57,15 @@
     --motion-control: 180ms;
     --motion-reveal: 220ms;
     --motion-exit: 140ms;
+    --motion-thread: 160ms;
     --motion-inspect: 230ms;
   }
 
   * { box-sizing: border-box; }
   body { margin: 0; color: var(--graphite-text); background: var(--graphite-frame); overflow: hidden; }
   button, input, textarea { font: inherit; }
-  ::selection { background: var(--graphite-accent); color: var(--graphite-accent-ink); }
-  :focus-visible { outline: 2px solid var(--graphite-accent); outline-offset: -2px; }
+  ::selection { background: var(--graphite-action); color: var(--graphite-on-action); }
+  :focus-visible { outline: 2px solid var(--graphite-focus); outline-offset: -2px; }
 }
 
 @layer components {
@@ -86,7 +90,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     pointer-events: none;
   }
 
@@ -108,6 +112,13 @@
 
   @keyframes drawer-enter {
     from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .inbox-content { animation: thread-enter var(--motion-thread) var(--ease-reveal); }
+
+  @keyframes thread-enter {
+    from { opacity: .72; }
     to { opacity: 1; }
   }
 
@@ -162,7 +173,7 @@
   .review-button[aria-pressed="true"],
   .review-button[aria-expanded="true"],
   .review-button[data-popup-open] {
-    border-color: var(--graphite-border);
+    border-color: var(--graphite-field-border);
     background-color: var(--graphite-active);
   }
   .review-button:enabled:active {
@@ -180,22 +191,23 @@
     background-color: var(--graphite-action);
     color: var(--graphite-on-action);
   }
-  .review-button-primary:enabled:active { background-color: #d2d2db; }
+  .review-button-primary:focus-visible { outline-color: var(--graphite-on-action); }
+  .review-button-primary:enabled:active { background-color: #d2d2d5; }
   .review-button-primary:is(:disabled, [data-disabled]) {
-    border-color: var(--graphite-border);
-    background-color: var(--graphite-field);
+    border-color: var(--graphite-disabled-action);
+    background-color: var(--graphite-disabled-action);
+    color: var(--graphite-on-disabled-action);
   }
 
   .review-field {
     border: 1px solid var(--graphite-field-border);
     background: var(--graphite-field);
     color: var(--graphite-text);
-    caret-color: var(--graphite-accent);
+    caret-color: var(--graphite-text);
     transition: border-color var(--motion-control) var(--ease-control);
   }
   .review-field::placeholder { color: var(--graphite-muted); opacity: 1; }
-  .review-field:focus { border-color: var(--graphite-accent); }
-  .review-field:focus-visible { outline-offset: 1px; }
+  .review-field:focus { border-color: var(--graphite-focus); }
 
   .review-menu {
     color-scheme: dark;
@@ -208,7 +220,11 @@
     scale: .985;
   }
   .review-menu-item { transition: background-color var(--motion-exit) var(--ease-control); }
-  .review-menu-item[data-highlighted] { background-color: var(--graphite-active); }
+  .review-menu-item[data-highlighted] {
+    background-color: var(--graphite-active);
+    outline: 1px solid var(--graphite-focus);
+    outline-offset: -1px;
+  }
   .review-menu-item:active { background-color: var(--graphite-pressed); }
 
   .artifact-frame { color-scheme: light dark; }
@@ -235,6 +251,15 @@
   .review-pin {
     transition: background-color var(--motion-control) var(--ease-control),
       color var(--motion-control) var(--ease-control);
+  }
+  .review-pin-button:focus-visible { outline-color: transparent; }
+  .review-pin-button:focus-visible .review-pin {
+    outline: 2px solid var(--graphite-focus);
+    outline-offset: -3px;
+  }
+  .review-pin-button[aria-current="true"]:focus-visible .review-pin { outline-color: var(--graphite-on-action); }
+  @media (hover: hover) {
+    .review-pin-button:hover:focus-visible .review-pin { outline-color: var(--graphite-on-action); }
   }
 
   .identity-backdrop {
@@ -289,7 +314,7 @@
       --motion-exit: 0ms;
       --motion-inspect: 0ms;
     }
-    .inbox-drawer { animation: none; }
+    .inbox-drawer, .inbox-content { animation: none; }
     .review-button:enabled:active { transition-duration: 0ms; }
     .review-toolbar [data-tip]::after { translate: -50% 0; }
   }

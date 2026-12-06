@@ -4,7 +4,7 @@ import type { Box } from './preview-protocol'
 import type { NumberedThread } from '../threads/thread-panel'
 import type { Thread } from '../review/use-review'
 import { targetName } from '../threads/comment-composer'
-import { ReviewButton } from '../ui/review-controls'
+import { Icon, ReviewButton } from '../ui/review-controls'
 
 export type PreviewSpace = { width: number, height: number, covers: Box[] }
 const pinSize = 44
@@ -47,7 +47,7 @@ type ArtifactPreviewProps = {
   activeThread?: string
   space: PreviewSpace
   showPins: boolean
-  selectionAction?: { label: string, activate: () => void }
+  selectionAction?: { kind: 'comment' | 'replacement', activate: () => void }
   onOpenThread: (thread: Thread, opener: HTMLButtonElement) => void
   onPinLost: () => void
 }
@@ -86,8 +86,10 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
       </div>}
     {selectionAction && selectionBox && <div className="absolute z-[3] w-[116px]"
       style={{ left: selectionBox[0], top: selectionBox[1] }}>
-      <ReviewButton className="review-button-surface text-[.8125rem] shadow-lift" onMouseDown={event => event.preventDefault()}
-        onClick={selectionAction.activate}>{selectionAction.label}</ReviewButton>
+      <ReviewButton className="review-button-surface inline-flex items-center gap-1 text-[.8125rem] shadow-lift"
+        onMouseDown={event => event.preventDefault()} onClick={selectionAction.activate}>
+        {selectionAction.kind === 'comment' ? <><Icon name="comment" />Comment</> : 'Use selection'}
+      </ReviewButton>
     </div>}
     {!!pins.length && <div aria-label="Thread pins" className="pointer-events-none absolute inset-0 z-[2]">
       {pins.map(({ item, box: [left, top] }) => {
@@ -96,7 +98,7 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
         return <ReviewButton key={thread.thread}
           aria-label={`Thread ${number}: ${targetName(thread.original_target)}${approximate ? ', approximate location' : ''}`}
           aria-current={activeThread === thread.thread ? 'true' : undefined} data-thread-pin={thread.thread}
-          className="group pointer-events-auto absolute grid size-11 place-items-center p-0 enabled:hover:bg-transparent"
+          className="review-pin-button group pointer-events-auto absolute grid size-11 place-items-center p-0 enabled:hover:bg-transparent"
           style={{ left, top }} onFocus={() => { focusedPin.current = thread.thread }}
           onBlur={event => { if (event.relatedTarget) focusedPin.current = null }}
           onClick={event => onOpenThread(thread, event.currentTarget)}>

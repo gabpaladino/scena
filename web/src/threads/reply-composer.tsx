@@ -88,7 +88,7 @@ export function ReplyComposer({ thread, composer }:
   const message = composer.notices[thread]
   const retry = !pending && draft.attempt?.body === draft.body
   const error = message && message !== 'Reply posted.'
-  return <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-[11px] py-2"
+  return <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-2.5 py-1.5"
     onSubmit={event => { event.preventDefault(); void composer.submit(thread) }}>
     <div aria-live="polite" role="status" className={error ? 'text-xs text-muted' : 'sr-only'}>{message}</div>
     <textarea className={composerField + ' min-h-11 max-h-[90px] resize-y phone:resize-none'}
