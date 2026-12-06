@@ -24,6 +24,8 @@ type: notes
 
 The headless log is `~/.local/state/scena/yokai/local-review.log`. The driver runs in the `scena-yokai-local-review.service` user unit. The monitor checks every 30 seconds and writes `~/.local/state/scena/yokai/local-review-monitor.log`. The Rex demo forwards are closed.
 
+P0 landed in `1a431af`. P1 has passed the repository gate and Chromium's authored-anchor workflow in repeated builds. Its judge is still reviewing evidence and navigation edge cases. Use `koi board status` for the live position. The current findings are in `.koi/run/FEEDBACK.md`. Orchestrator decisions and follow-ups are in `~/.local/state/scena/yokai/local-review-decisions.md`.
+
 ## PRs
 
 Local `main` includes the Rust and SPA scaffold at `424b7db`. The Junji working files live on `run/local-review`. This repo has no remote or PR.
@@ -41,3 +43,5 @@ Koi, Yokai, and their skills are at `1.0.0-alpha.9`. Codex ACP passed its auth p
 The Rust and SPA scaffold build independently. Run `npm --prefix web ci` to install the locked web dependencies. The browser build writes `web/dist`. The run adds the local server and packages those assets with the Rust binary.
 
 The committed POCs provide fixtures and evidence for the run. [Astra’s review](docs/researches/architecture-review.md) records the POC risks around action replay, review isolation, changing view state, and clean installs.
+
+The private preview kit at `~/.local/state/scena/yokai/preview-kit/` has a decision brief and a rollout simulator with instructions. QA verified both offline in Chromium and left two independently tested examples. Produce the third with the installed Scena skill after P2.
