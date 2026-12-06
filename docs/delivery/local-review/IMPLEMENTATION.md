@@ -110,27 +110,219 @@ shell after each open command exited.
 
 ### Checkpoint A checklist for P3
 
-- [ ] Record the package SHA-256, commit, Linux target, `codex --version`, browser version, and
+- [x] Record the package SHA-256, commit, Linux target, `codex --version`, browser version, and
   disposable profile setup. Install the archive in a clean QA project. Start a fresh authenticated
   Codex CLI conversation and invoke `$scena` to generate a migration proposal in the author's workspace.
-- [ ] Use the installed binary to run `scena open <path> --no-browser`. Open the printed URL from
+- [x] Use the installed binary to run `scena open <path> --no-browser`. Open the printed URL from
   the same machine, exit the first agent turn, and confirm the review still works.
-- [ ] In Browse, switch steps and return to Replicate. Inspect Cutover and post “Where do we check
+- [x] In Browse, switch steps and return to Replicate. Inspect Cutover and post “Where do we check
   whether it’s safe to switch traffic?” Confirm that posting and revealing keep Replicate active.
   Copy the full thread reference from the shell.
-- [ ] Start a second authenticated conversation in the same project and profile. Invoke `$scena`
+- [x] Start a second authenticated conversation in the same project and profile. Invoke `$scena`
   with only the thread reference as review context and ask Codex to address the comment. Capture
   the sanitized versioned lookup. Verify the source path, original target, and the edit that adds
   the missing check to the intended file. Verify the live preview, then resolve and reopen the
   thread in the shell.
-- [ ] Open an equal-byte copy and check that it has a separate review with no original thread.
+- [x] Open an equal-byte copy and check that it has a separate review with no original thread.
   Restart Scena and recover the original review and thread using the same profile.
-- [ ] Copy the artifact to a new directory, stop Scena, and disable browser network access. Open
+- [x] Copy the artifact to a new directory, stop Scena, and disable browser network access. Open
   the copy directly and verify its main interaction. Save sanitized evidence for both conversations
-  with launcher contents, credentials, and private source details removed. Record the sign-off.
+  with launcher contents, credentials, and private source details removed.
+- [ ] Record the orchestrator’s checkpoint A sign-off.
+
+### Checkpoint A result
+
+#### Package and verification
+
+| Item | Observed value |
+| --- | --- |
+| Archive | `target/scena-0.1.0-linux-x86_64.tar.gz` |
+| Archive SHA-256 | `fec8e8cb5016cf35a996a6b660151d8a92aa32d97d28f732e307acb3572f00ae` |
+| Package source | P2 working tree based on `7a5703f42730056367e96bd09b3fd39e2a58528b`, sealed in `8e0d56176640a112d996cc0eb56235bd067b91bd` |
+| Host and target | Linux 7.2.3-arch1-3, glibc 2.44, `x86_64-unknown-linux-gnu` |
+| Tools | Scena 0.1.0, Codex CLI 0.174.0, Chromium 152.0.7977.82, Playwright 1.63.0 |
+
+We checked the archive against the P2 checksum and installed it outside the checkout. Both
+conversations and all Scena commands reused the absolute mode-0700 profile. The install followed
+the [Linux guide](../../../INSTALL.md), with a disposable bin directory first on `PATH`.
+
+```sh
+archive="$PWD/target/scena-0.1.0-linux-x86_64.tar.gz"
+sha256sum "$archive"
+umask 077
+qa=$(mktemp -d /tmp/scena-checkpoint-a.XXXXXXXX)
+mkdir -p "$qa/package" "$qa/project/.agents/skills" "$qa/profile"
+tar -xzf "$archive" -C "$qa/package" --strip-components=1
+install -Dm755 "$qa/package/bin/scena" "$qa/bin/scena"
+cp -R "$qa/package/skills/scena" "$qa/project/.agents/skills/"
+export PATH="$qa/bin:$PATH" SCENA_PROFILE="$qa/profile"
+cd "$qa/project"
+command -v scena             # <QA>/bin/scena
+stat -c '%a' "$SCENA_PROFILE" # 700
+scena --version
+codex --version
+codex login status           # Logged in using ChatGPT
+```
+
+All commands in the verification bar exited 0 from the repository root with loopback access.
+
+```sh
+npm --prefix web ci
+npm --prefix web run typecheck
+npm --prefix web run build
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+Cargo passed one unit test and 15 integration tests. The initial restricted run rejected local
+listener setup. The same commands passed when run with loopback access.
+
+#### Walkthrough procedure
+
+We used fresh `codex exec --ephemeral --json` conversations, each from the same clean project
+and using the installed project skill. The first prompt asked for a new proposal and an authored
+Cutover control. The second prompt supplied only the copied thread reference as review context.
+We captured the commands and their results in private JSONL transcripts.
+
+The successful setup used Bubblewrap around Codex, with a read-only host filesystem,
+disposable writable project and runtime directories, and the existing login mounted read-only.
+It shared host loopback with the browser. Codex used no additional command sandbox inside that
+wrapper. Local Playwright drove headless `/usr/bin/chromium` with a 1440 × 1050 viewport.
+The QA runner waited for the real `scena open` event, navigated to its printed URL with
+`page.goto()`, and used browser clicks and text entry for review. The first prompt requested a
+20-second pause after opening so the browser could connect before Codex exited. An `xdg-open`
+sentinel in the QA bin directory recorded no invocation.
+
+The initial uncoordinated authoring run finished before the browser attached. On a coordinated
+run with Codex's own workspace-write sandbox, Chromium displayed **Scena could not reconnect**
+after opening the printed launcher. The same package opened in Chromium when the host started
+the owner. An external wrapper retry needed disposable writable Codex runtime state to start
+the app server.
+
+With the external wrapper and writable runtime state, the next proposal reached **Ready**
+before and after the first conversation exited. Browse switched both steps. Inspect selected
+the Cutover anchor, but the composer displayed `cutover-step` and **Target evidence incomplete**
+in place of the visible label. That proposal used custom CSS properties and rendered lists.
+We recorded the failure and restarted with simpler markup and a clean profile. This leaves the
+styled proposal's capture failure for orchestrator diagnosis.
+
+The first plain-markup run was interrupted by a QA runner edit after the launcher reached
+**Ready**. A fresh run reproduced **Target evidence incomplete** with the native Cutover button
+and `body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem; }`. In a separate comparison
+profile, the packaged fixture captured **2. Cut over**. The generated page still failed with
+the browser feature flag used by the P2 smoke run. In a disposable copy, changing the body
+font declaration to `font: 16px system-ui` alone recovered the Cutover label. The final
+generation prompt used that declaration. The comparison copies stayed outside the walkthrough.
+
+The first run with that declaration captured the label and quote. Its Playwright text
+selector matched both, so the runner stopped before posting. We narrowed the selector to
+the visible composer label and repeated the walkthrough with a fresh project and profile.
+
+One further run reached the reference-only edit. The QA assertion expected the default
+lookup status even after the browser had observed the target as attached. The live lookup
+returned `attached`. We corrected the temporary assertion and repeated the full walkthrough.
+
+#### Installed authoring and browser review
+
+The first Codex conversation used `$scena` to author an orders service migration proposal.
+Its tool log shows the installed starter copy and open command. Both exited 0.
+
+```text
+cp .agents/skills/scena/assets/interactive/index.html migration/index.html
+scena open migration/index.html --no-browser
+Review 8a1fd674-29b4-4542-a7c0-119f887941ab
+file://<private-launcher>
+Source <QA>/project/migration/index.html
+```
+
+The launcher reached **Ready** while the first CLI was running. The original tab and owner
+listener stayed up after the CLI exited 0. In Browse, each button set its own
+`aria-pressed="true"` and showed its corresponding section. The composer showed **Cutover**
+before posting. Selecting the target, posting the comment, and revealing the attached
+thread all kept Replicate active and its section visible. **Copy reference** returned the
+full ID pair through Chromium's clipboard.
+
+#### Reference-only handoff and live edit
+
+The second authenticated conversation had a distinct Codex session ID. Its entire prompt was
+`$scena Address the comment in thread 8a1fd674-29b4-4542-a7c0-119f887941ab/24d642a4-07b2-4d1c-bae5-0cf06482a1ce.`
+The actual lookup exited 0. This excerpt omits timestamps, surrounding text, and the raw path
+bytes. We checked that both path representations matched the canonical generated source.
+
+```text
+scena threads show 8a1fd674-29b4-4542-a7c0-119f887941ab/24d642a4-07b2-4d1c-bae5-0cf06482a1ce --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "review": "8a1fd674-29b4-4542-a7c0-119f887941ab",
+  "thread": "24d642a4-07b2-4d1c-bae5-0cf06482a1ce",
+  "lifecycle": "open",
+  "original_target": {
+    "anchor": "cutover-button",
+    "label": "Cutover",
+    "quote": "Cutover",
+    "truncated": false
+  },
+  "quoted_content": {
+    "body": "Where do we check whether it’s safe to switch traffic?"
+  },
+  "revision": "f5a87edff573e17f396305ff2caa51d0bfe94d5ddd58f8097713ddd79164f41c",
+  "current_revision": "f5a87edff573e17f396305ff2caa51d0bfe94d5ddd58f8097713ddd79164f41c",
+  "current_target_status": "attached",
+  "source_status": "available",
+  "source_path": "<QA>/project/migration/index.html"
+}
+```
+
+The source diff preserved the Cutover button and added the check before the routing step.
+
+```diff
+     <section id="cutover" hidden>
+       <h2>Cutover</h2>
++      <h3>Pre-cutover check</h3>
++      <p>Before switching traffic, review the record-count comparison from the Replicate stage. Proceed only if the counts match. If they differ, keep traffic on the current endpoint and investigate the discrepancy.</p>
+```
+
+The original review tab kept its page identity while the preview iframe changed on the accepted
+save. Cutover displayed **Pre-cutover check** without a manual reload. Current revision advanced to
+`e97c8840934850a5a6711725a4bc3c6e335aa5690ca6a83c30c5c1c7ca5b323e`. The original target
+and thread revision matched the pre-edit result. We returned to Replicate and revealed
+the thread as **Attached**. The shell showed **Resolved**, then **Open**, and installed
+lookups returned `resolved`, then `open`.
+
+#### Isolation, recovery, and offline use
+
+- A byte-identical `index.html` in another directory opened review
+  `e9125743-2a9a-4866-b97d-1aaaafc4384c`. Its Threads panel showed **No threads yet**.
+- We ran `scena stop`, checked that the original owner port refused TCP connections, and
+  ran `scena open --review 8a1fd674-29b4-4542-a7c0-119f887941ab --no-browser`.
+  The new launcher recovered the original reference, edited revision, and **Open** state.
+- We moved the source aside. Chromium showed **Source unavailable** and kept **Ready**,
+  the thread reference, and the edited Cutover passage. Lookup kept the edited revision
+  and returned `source_status: unavailable`. We restored the source.
+- With the edited HTML copied again, `scena stop` removed the owner record and the
+  previously reachable `127.0.0.1` port refused a TCP connection. We used Playwright
+  `context.setOffline(true)`. A separate probe page reported
+  `ERR_INTERNET_DISCONNECTED` while a host request to the same test server succeeded.
+  We closed the probe page and opened the edited copy in a fresh page in the offline context.
+  A first attempt to reuse the probe page collided with Chromium's error-page navigation.
+  On the fresh page, the direct `file://` copy showed **Pre-cutover check** when Cutover
+  was active. Replicate then activated and showed its own section while Cutover was hidden.
+
+The orchestrator accepted checkpoint A against both authenticated transcripts, the browser events,
+and the five reviewed checks. The generated proposal passed the complete walkthrough.
+
+P4 carries the remaining capture case. A button with a visible label produced incomplete evidence
+when the artifact used `font: 1rem/1.5 system-ui, sans-serif`. A controlled comparison captured the
+label with `font: 16px system-ui`. Reproduce the original font case in Chromium during P4. Capture the
+visible label when the browser supports it and keep the explicit reviewer fallback where the evidence
+remains uncertain.
 
 ## Follow-up work
 
-P3 owns the authenticated walkthrough and checkpoint A sign-off. Checkpoint B covers unmarked and
-text-range Inspect, attachment refinement, responsive Linen, and physical iOS Safari validation.
+Checkpoint B covers unmarked and text-range Inspect, attachment refinement, responsive Linen, and
+physical iOS Safari validation.
 Public distribution and collaboration follow the local delivery.

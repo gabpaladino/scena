@@ -34,8 +34,8 @@
     {
       "id": "P3",
       "title": "Checkpoint A: installed Codex CLI walkthrough",
-      "status": "todo",
-      "description": "depends_on: P2.\n\nGoal: record checkpoint A with the actual packaged skill and an authenticated Codex CLI in a clean Scena profile. The orchestrator owns this acceptance and can delegate the walkthrough to QA. Continue automatically when the evidence passes.\n\nExercise the package from a clean Scena profile. Invoke its actual skill to generate a migration proposal. Open the printed URL from a terminal without automatic browser launch and exit the agent turn. Use Browse and submit feedback on Cutover without executing its control. Give only the thread reference to a fresh authenticated Codex CLI conversation. Verify versioned lookup, the intended source edit, live preview, and resolve/reopen.\n\nRecord the install, package identity, CLI transcript or sanitized output, and browser evidence. Verify process lifetime, isolation, restart recovery, and offline interaction with Scena stopped. Browser QA may use Playwright MCP if connected, or local Playwright with Chromium. A mock agent or a transcript of a simulated chat does not pass. If the real workflow fails, record the failure and let the orchestrator diagnose it before P4.",
+      "status": "done",
+      "description": "Checkpoint A passed with the installed package, two fresh authenticated Codex CLI sessions, and Chromium. Recorded orchestrator sign-off, verified the gate, and carried the reproduced font capture issue into P4.",
       "yokai": {
         "model-tier": "low",
         "reason": "Follows the installed acceptance procedure with real Codex CLI and browser evidence."
