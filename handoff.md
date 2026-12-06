@@ -5,45 +5,51 @@ type: notes
 
 # Scena handoff
 
+## Run status
+
+The local review run is complete on `run/local-review`. The Linux package includes the embedded React shell, the Codex skill, and two standalone starters. The installed Codex walkthrough and the Chromium suite passed. Marcos accepted the result after reviewing the architecture tour and asked to close the run. See the [implementation record](docs/delivery/local-review/IMPLEMENTATION.md) for the verification evidence and the limits of the device record.
+
 ## Next steps
 
-1. Check `git status -sb` and `koi board status` on `run/local-review`. Read the [plan](.koi/run/PLAN.md), [board](.koi/run/BOARD.json), and [verification bar](.koi/run/CONTEXT.md#verification-bar-load-bearing--this-is-how-done-is-decided). The [local requirements](docs/delivery/local-review/REQUIREMENTS.md) and [ADRs](docs/architecture/adr/README.md) define the delivery.
-2. P0 through P5 are complete. Use the [Safari checklist](docs/delivery/local-review/IMPLEMENTATION.md#physical-ios-safari-checklist-for-p6) for the human gate. Confirm the iPhone operator and the private device route.
-3. Use the three prepared artifacts in `~/.local/state/scena/yokai/preview-kit/` or `scena-checkpoint-b-artifacts.zip` in the parent directory. Install `scena-checkpoint-b-linux-x86_64.tar.gz` from that same directory. The tester also generates a fresh artifact with the installed skill.
+1. Use the comments below to scope the next review UX pass. Start with the Inspect bottom bar, the meaning of Pick text, Parent, Child, and Overlap, and the thread panel’s information hierarchy.
+2. Work through reviewer names and the separation between artifact styling and the Linen shell. The HTML can already use its own colors. The architecture tour used a Linen-adjacent palette, which made that distinction hard to see.
+3. Choose a license before public distribution. Peer links and a team instance stay on the [roadmap](docs/product/ROADMAP.md).
 
 ## Decisions to carry forward
 
-- Build Scena around author-controlled, portable HTML with CSS and optional JavaScript. Ship two freely editable starters and use the author’s existing agent.
-- Use one Rust binary with Axum, Tokio, Clap, SQLite, and SQLx. Serve the static React, TypeScript, and Vite review UI. Browser previews run in a sandbox with a narrow message bridge.
-- Validate the installed skill-to-CLI loop with an explicit anchor first. General Inspect for normal elements and text is part of completing the local release.
-- A thread preserves the reviewer’s original context. Scope its identity to a review. Inspecting or reopening a thread leaves artifact actions untouched.
-- Linen is the selected shell palette. Use floating review controls, a compact thread panel, and the artifact’s own styles. Branding follows the interface work.
-- Peer links and the team instance follow the local release. Keep one server responsible for each review’s state.
-
-## Running
-
-The old P1 session started 36 Build iterations before it was stopped. The run now allows one Build iteration per phase, with no token ceiling. The orchestrator verifies focused repairs against the same acceptance criteria before advancing.
-
-The headless log is `~/.local/state/scena/yokai/local-review.log`. The monitor log is `~/.local/state/scena/yokai/local-review-monitor.log`. Use `koi board status` and the logs for live progress.
-
-The Linux install and authenticated Codex walkthrough passed. General Inspect, text ranges, and the responsive Linen shell passed the repository gate and Chromium. Focused checks resolved the remaining P4 and P5 findings. Use `koi board status` for the current position. The decision log is `~/.local/state/scena/yokai/local-review-decisions.md`.
-
-## PRs
-
-Local `main` includes the Rust and SPA scaffold at `424b7db`. The Junji working files live on `run/local-review`. This repo has no remote or PR.
-
-## Waiting on Marcos
-
-- At P6, check the prepared artifacts on iOS Safari and generate one fresh artifact.
-- Choose the open-source license before public distribution.
-- Identify an operator with a physical iOS Safari device when checkpoint B is ready.
+- Keep artifacts as author-controlled HTML with inline CSS and optional JavaScript. Authors can start from either bundled starter or create a file from scratch.
+- Keep SQLite review state separate from the source. Match a thread only when the evidence supports the target. Preserve the original context and use Needs review when the match is uncertain.
+- Keep review writes in the Linen shell and artifact actions in the sandboxed preview. Use the same review service for the shell and CLI.
+- Keep one server responsible for each review. Remote sharing and team publication are later delivery slices.
 
 ## Local state
 
-Koi, Yokai, and their skills are at `1.0.0-alpha.9`. Codex ACP passed its auth probe and all five reviewed sensors passed on the host. The first install target is Codex CLI on Linux.
+The repository has no remote. Build the Linux package with `./package-linux.sh` or use `scena-checkpoint-b-linux-x86_64.tar.gz` in `~/.local/state/scena/yokai/`. That directory also contains the three-artifact kit and the architecture tour. The final board and run files are in `closed-local-review.PCNEmYcZ/`. To reopen the architecture tour, run `scena open --review 529946a7-7c60-468c-81ed-4fee892ec480 --no-browser` with `SCENA_PROFILE` set to the absolute path of `architecture-demo/profile` under that directory.
 
-The Rust and SPA scaffold build independently. Run `npm --prefix web ci` to install the locked web dependencies. The browser build writes `web/dist`. The run adds the local server and packages those assets with the Rust binary.
+## Architecture tour comments
 
-The committed POCs provide fixtures and evidence for the run. [Astra’s review](docs/researches/architecture-review.md) records the POC risks around action replay, review isolation, changing view state, and clean installs.
+The six comments below are in posting order, with the original wording. All six were open at handoff. Review ID `529946a7-7c60-468c-81ed-4fee892ec480`.
 
-The private preview kit at `~/.local/state/scena/yokai/preview-kit/` has three HTML files with open commands and comment targets. The decision brief and rollout simulator come from the prototypes. An authenticated Codex CLI session used the installed Scena skill to generate Tidal Lab with no authored anchors. Chromium verified all three offline.
+Thread `b7d77e35-1312-4531-b0b3-ab1157af7d8e`
+
+> Vamos agrupar melhorias a partir dos comments do artefato mesmo.
+
+Thread `5573e247-e125-4abc-9ecb-5b4a59041267`
+
+> Deveria ser possível colocar o nome uma vez, ao abrir o artefato e amarzenarmos no local storage ou algo do tipo.
+
+Thread `649717c0-275a-409c-860c-308211032ffc`
+
+> Tenho a impressão de que o artefato foi feito usando o mesmo tema do scena, mas deveria ser possível o agente fazer com qualquer cor, concorda? O scena continua com o tema dele, padrão.
+
+Thread `3dbe7528-e414-42f4-8a25-a7480c0dc4a5`
+
+> Nao entendi como a parte de inspect funciona: pick text, parent, child, overlap.
+
+Thread `5ee11a0f-7a7f-4911-ac7a-cd28f9b510d8`
+
+> To achando a UI de threads muito poluida, tem muita informacao, vamos precisar refinar a arquitetura da informacao disso.
+
+Thread `377fdbd4-8117-4040-8824-40806e107aa5`
+
+> Vamos refinar o bottom nav do inspect, vamos dedicar um tempo refinando ele.

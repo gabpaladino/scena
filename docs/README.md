@@ -5,6 +5,7 @@
 | [Product vision](product/VISION.md) | What Scena is for and what the first review should feel like. |
 | [Roadmap](product/ROADMAP.md) | Local review, review by link, and a team-run instance. |
 | [Local review requirements](delivery/local-review/REQUIREMENTS.md) | The author’s full journey, scope, and release checks. |
+| [Local review implementation](delivery/local-review/IMPLEMENTATION.md) | What shipped, how to run it, and what passed verification. |
 | [Local review design](delivery/local-review/DESIGN.md) | Initial commands, boundaries, data, and implementation slices. |
 | [Artifact authoring](product/ARTIFACT_AUTHORING.md) | The two starters, what authors can change, and what the Scena skill teaches. |
 | [Review interface](product/REVIEW_UI.md) | Inspect mode, element and text selection, and a visual direction for the app. |

@@ -5,7 +5,9 @@
 The Scena 0.1.0 Linux archive contains the release executable with the review shell embedded,
 the Codex skill with two editable HTML starters, and the standalone Cutover fixture.
 The fixture at `fixtures/proposal.html` is a byte-for-byte copy of `poc/proposal.html`.
-This package was built and tested for native x86-64 Linux.
+The package was built and tested on native x86-64 Linux. It supports authored anchors,
+ordinary rendered elements, and native text ranges. Review state persists across owner
+restarts. The local run closed after the installed workflow, Chromium suite, and operator review.
 
 ## Install and use
 
@@ -421,9 +423,21 @@ The installed Chromium suite exited 0 with an extracted copy while Node and npm 
 to Scena. The package and the separate three-artifact ZIP are in `~/.local/state/scena/yokai/`.
 The P2 archive and its recorded checksum remain available for checkpoint A provenance.
 
-#### Physical iOS Safari checklist for P6
+#### Checkpoint B operator review
 
-Use the P6 operator's private device connection. Follow the [Linux install guide](../../../INSTALL.md)
+Marcos opened the architecture tour inside the production review shell over a private Tailscale
+connection, posted six review comments, and accepted closing the local run. The
+[handoff](../../../handoff.md#architecture-tour-comments) preserves the comments and thread IDs.
+The stored comments have element or authored-anchor targets. The operator did not report the
+Safari or iOS version, a native text-handle walkthrough, keyboard coverage, or a fresh artifact
+created by the tester. The automated Chromium results above cover the browser checks we can reproduce.
+
+The private connection was a temporary review setup. The product still binds the owner to loopback.
+Peer invites and team hosting remain future work.
+
+#### Physical iOS Safari regression checklist
+
+Use a private device connection with a disposable profile. Follow the [Linux install guide](../../../INSTALL.md)
 to install Scena and the skill in a clean QA project. Keep the same private `SCENA_PROFILE`
 for manual launches and the agent. Use the [installed Scena skill workflow](../../../skills/scena/SKILL.md)
 to generate a fresh, self-contained HTML artifact. Ask for a simple interactive control and a
@@ -451,5 +465,6 @@ passage with nested inline text. Open the review the skill returns.
 
 ## Follow-up work
 
-Checkpoint B still requires the physical iOS Safari walkthrough and tester sign-off.
-Public distribution and collaboration follow the local delivery.
+The [handoff](../../../handoff.md) carries the review UX follow-ups. Native Safari selection handles
+and software keyboard behavior need a recorded device regression pass. Public distribution and
+collaboration follow the local delivery.

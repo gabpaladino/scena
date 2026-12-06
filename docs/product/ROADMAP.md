@@ -13,7 +13,7 @@ Ship one Rust binary that runs the CLI and serves the React review UI. Start wit
 
 This milestone is ready when an author completes that loop on a real proposal using their usual agent, can comment on an unmarked element and a passage, and can copy the resulting HTML and use its main interaction offline. [Review interface](REVIEW_UI.md) · [Architecture](../architecture/README.md)
 
-Build and verify the installed loop first, then the general Inspect flow. The [local release requirements](../delivery/local-review/REQUIREMENTS.md) and [initial design](../delivery/local-review/DESIGN.md) define the checkpoints and implementation boundaries.
+The local review run is complete. The [implementation record](../delivery/local-review/IMPLEMENTATION.md) covers the installed loop and general Inspect. The [handoff](../../handoff.md) preserves the operator’s feedback for the next UX pass.
 
 ## 2. Share one review by link
 

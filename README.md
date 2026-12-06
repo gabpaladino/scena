@@ -6,7 +6,7 @@ Scena is a local-first tool for making and reviewing interactive artifacts with 
 
 The first release covers one author reviewing a proposal locally. Two editable HTML starters give the agent a head start. The author can pick an element or a passage, leave a comment, ask the agent to address it, and see the result in the live preview. The file still opens outside Scena.
 
-Scena is in the design and prototype stage. The [local review requirements](docs/delivery/local-review/REQUIREMENTS.md) describe the first release. The [documentation index](docs/README.md) links to the design, decisions, and research.
+The local review build is available for Linux x86-64. Follow the [installation guide](INSTALL.md) to build and use it. The [implementation record](docs/delivery/local-review/IMPLEMENTATION.md) describes what passed verification. The [documentation index](docs/README.md) links to the design, decisions, and research.
 
 ## Prototypes
 
