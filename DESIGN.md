@@ -1,6 +1,6 @@
 ---
 name: Scena Neutral
-description: The approved design for the next Scena review interface.
+description: The design for the Neutral Scena review interface.
 colors:
   frame: "#ededed"
   panel: "#fafafa"
@@ -80,7 +80,7 @@ components:
 
 The approved review interface uses a grayscale Scena shell around the artifact. Let the artifact keep its own typography, colors, and layout. Give it the largest area on the screen. The floating toolbar and thread drawer should leave enough of the artifact visible to follow the conversation.
 
-The shipped review still uses Linen, text buttons for Browse, Inspect, and Pick text, manual target refinement, and a separate Threads panel. This document guides the next implementation. The prototype runs on sample data. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md) · [Prototype](docs/design/neutral-inbox/readme.md)
+The review uses a floating icon toolbar and one Inspect toggle. The Inbox and artifact pins open the same conversation. The prototype illustrates these interactions with sample data. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md) · [Prototype](docs/design/neutral-inbox/readme.md)
 
 ## Colors
 

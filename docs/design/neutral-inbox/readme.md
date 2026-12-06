@@ -1,6 +1,6 @@
 # Neutral Inbox prototype
 
-This is the runnable reference for Scena’s approved Neutral review interface. It opens a sample artifact alongside the Inbox. All assets are local. The shipped review currently uses the Linen interface. [Design system](../../../DESIGN.md) · [Review behavior](../../product/review-ui.md)
+This is the runnable reference for Scena’s Neutral review interface. It opens a sample artifact alongside the Inbox. All assets are local. [Design system](../../../DESIGN.md) · [Review behavior](../../product/review-ui.md)
 
 From the repository root, serve this directory over loopback HTTP:
 
@@ -18,4 +18,4 @@ Open [the prototype](http://127.0.0.1:8426/). The artifact and its example bridg
 
 The prototype contains sample threads. Posting and resolving change the current page only. Draft text uses session storage. The sample bridge demonstrates target selection and pin placement. For production isolation, attachment recovery, and persistence, follow the [Scena architecture](../../architecture/readme.md).
 
-[Implementation plan](implementation-plan.md)
+[Requirements diff](requirements-diff.md) · [Implementation plan](implementation-plan.md)

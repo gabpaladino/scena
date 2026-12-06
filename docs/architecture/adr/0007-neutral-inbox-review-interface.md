@@ -1,6 +1,6 @@
 # ADR 0007 — Neutral Inbox review interface
 
-**Status** Accepted for the next interface implementation. Supersedes [ADR 0006](0006-linen-review-interface.md).
+**Status** Accepted. Supersedes [ADR 0006](0006-linen-review-interface.md).
 
 ## Context
 
@@ -12,4 +12,4 @@ Use a grayscale shell and preserve the artifact’s own appearance. Use a collap
 
 ## Consequences
 
-The approved design guides an upcoming change. The shipped app still follows the Linen release. Use the [design system](../../../DESIGN.md), [review behavior](../../product/review-ui.md), and [runnable prototype](../../design/neutral-inbox/readme.md) as the implementation reference. The review authority and preview isolation still follow [ADR 0003](0003-isolated-preview.md) and [ADR 0005](0005-deployment-modes.md).
+The [design system](../../../DESIGN.md), [review behavior](../../product/review-ui.md), and [runnable prototype](../../design/neutral-inbox/readme.md) define the interface. Local replies use the same review authority as comments. Preview isolation and review authority follow [ADR 0003](0003-isolated-preview.md) and [ADR 0005](0005-deployment-modes.md).
