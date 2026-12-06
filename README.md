@@ -8,32 +8,40 @@ The first release covers one author reviewing a proposal locally. Two editable H
 
 The [implementation record](docs/delivery/local-review/implementation.md) describes what passed verification. Start with the [documentation index](docs/readme.md) for design and decisions, or the [backlog](BACKLOG.md) for upcoming work.
 
-## Build the Linux package
+## Install or update
 
-Packaging supports native Linux builds. We verified the package on Linux x86-64. The build
-requires Rust, Node.js and npm, GNU tar, and gzip. Scena runs locally with a browser.
-
-```sh
-./package.sh
-```
-
-Run this from the repository root. The script builds the web interface, embeds it in the Rust
-binary, and prints the archive path under `target/`. Platform scripts live in `packaging/`.
-
-## Install on Linux
-
-Open a terminal at the project where you want to use Scena. Set `scena_archive` to the
-absolute path of the archive. Then extract it and install the binary and skill.
+Scena builds on your machine. Linux and macOS support x86-64 (Intel/AMD) and ARM64
+(Apple silicon on macOS). Install Git, stable Rust, Node.js 22.12 or newer, npm,
+and a C toolchain first. On macOS, install the Xcode Command Line Tools with
+`xcode-select --install`. Linux needs a C compiler and linker, such as `build-essential` on Ubuntu.
 
 ```sh
-scena_package=$(mktemp -d /tmp/scena-package.XXXXXXXX)
-tar -xzf "$scena_archive" -C "$scena_package" --strip-components=1
-install -Dm755 "$scena_package/bin/scena" "$HOME/.local/bin/scena"
-mkdir -p .agents/skills
-cp -R "$scena_package/skills/scena" .agents/skills/
-export PATH="$HOME/.local/bin:$PATH"
-scena --version
+curl -fsSL https://raw.githubusercontent.com/vmarcosp/scena/main/install.sh | bash
 ```
+
+Run the same command to update. The installer fetches `main`, builds the browser
+interface into the native binary, and installs:
+
+- `~/.local/bin/scena`
+- `~/.agents/skills/scena`, including both HTML starters
+
+The first build can take several minutes. Add `~/.local/bin` to `PATH` if the
+installer asks. Restart your agent to discover the skill, then invoke `$scena`.
+The installer replaces the installed Scena skill during updates. Keep custom skills elsewhere.
+Stop running reviews with `scena stop` before updating, then reopen them afterward.
+
+To inspect the script or change destinations:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/vmarcosp/scena/main/install.sh -o install.sh
+bash install.sh --help
+SCENA_BIN_DIR="$HOME/.local/bin" SCENA_SKILLS_DIR="$HOME/.agents/skills" bash install.sh
+```
+
+`SCENA_REF` selects a branch or tag. Installation needs no sudo and keeps review
+state in place. Linux x86-64 is verified locally; macOS and ARM64 need native validation.
+
+## Try a local review
 
 Create a private absolute profile path in the terminal that launches Codex. Keep the value for both
 conversations and any manual Scena commands during the trial.
@@ -56,10 +64,10 @@ Inline CSS and JavaScript, and embed media as data URLs or inline SVG.
 An optional favicon uses `rel="icon"` or `rel="shortcut icon"` with an image data URL in `href`.
 Keep external and relative resources, script imports, runtime network requests, and nested documents out.
 
-Open your file or use the packaged fixture to try the Cutover review.
+Open your file or copy the installed interactive starter.
 
 ```sh
-cp "$scena_package/fixtures/proposal.html" ./proposal.html
+cp "$HOME/.agents/skills/scena/assets/interactive/index.html" ./proposal.html
 scena open ./proposal.html --no-browser
 ```
 
@@ -76,16 +84,15 @@ scena open --review REVIEW_ID --no-browser
 ```
 
 To check portability, copy `proposal.html` to a different directory. Run `scena stop` with the
-same profile and disable browser network access. Open the copied file directly. Select
-**2. Cut over**, then **1. Replicate**. Check that the active button and visible explanation
-follow the selection.
+same profile and disable browser network access. Open the copied file directly and try its controls. Check that the page still responds
+without Scena or a network connection.
 
 ## QA in this checkout
 
 Use [`$scena-qa`](.agents/skills/scena-qa/SKILL.md) from the repository root to
 generate an artifact and open its authorized HTTP review URL in Playwright MCP.
 [`$scena`](.agents/skills/scena/SKILL.md) is already available as a project skill.
-The package uses the same skill through the `skills/scena` symlink.
+The installer uses the same skill. The `skills/scena` symlink also supports the Linux archive built with `./package.sh`.
 
 Scena leaves the source HTML where you created it. It stores review state in
 `SCENA_PROFILE`, or in `$XDG_STATE_HOME/scena` when that variable is an absolute

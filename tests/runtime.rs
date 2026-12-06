@@ -289,6 +289,7 @@ fn foreground_and_stale_record() {
     get(&host, &path);
 }
 #[test]
+#[cfg(target_os = "linux")] // Counts Linux inotify watches through /proc.
 fn rejected_opens_preserve_only_registered_watches() {
     let p = Profile::new();
     let fg = Foreground(p.cmd().arg("serve").spawn().unwrap());

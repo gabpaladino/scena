@@ -274,6 +274,7 @@ pub fn has_declarative_shadow(html: &str) -> bool {
 pub fn load(path: &Path) -> Result<Document> {
     // The caller resolves aliases at registration. Every subsequent read must
     // still refer to that canonical file, including when an ancestor changes.
+    #[cfg(target_os = "linux")]
     use std::os::fd::AsRawFd;
     // A concurrent replacement can leave a FIFO at this path. Validate the
     // descriptor without waiting for another process to open the FIFO.
@@ -283,7 +284,15 @@ pub fn load(path: &Path) -> Result<Document> {
         .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32)
         .open(path)
         .with_context(|| format!("opening {}", path.display()))?;
+    #[cfg(target_os = "linux")]
     let source = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+    #[cfg(target_os = "macos")]
+    let source = {
+        use std::os::unix::ffi::OsStringExt;
+        PathBuf::from(std::ffi::OsString::from_vec(
+            rustix::fs::getpath(&file)?.into_bytes(),
+        ))
+    };
     if source != path || !file.metadata()?.is_file() {
         return Err(std::io::Error::other("registered source is no longer at this path").into());
     }

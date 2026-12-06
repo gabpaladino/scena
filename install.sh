@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Install or update Scena from source. Compatible with macOS Bash 3.2.
+set -euo pipefail
+
+# Keep build output in a log; show it automatically if a step fails.
+reset='' bold='' cyan='' green='' red=''
+if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-dumb} != dumb ]]; then
+  reset=$'\033[0m' bold=$'\033[1m' cyan=$'\033[36m'
+  green=$'\033[32m' red=$'\033[31m'
+fi
+info() { printf '  %s%s%s\n' "$cyan" "$*" "$reset"; }
+fail() { printf '\n  %sError:%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+Usage: bash install.sh [--help]
+
+Install or update Scena from the latest main branch, built on this machine.
+Requires Git, Rust (stable), Node.js (22.12+), npm, and a C toolchain.
+
+Environment:
+  SCENA_BIN_DIR     Binary destination (default: ~/.local/bin)
+  SCENA_SKILLS_DIR  Skills parent directory (default: ~/.agents/skills)
+  SCENA_REF         Git branch or tag (default: main)
+  NO_COLOR         Disable colors
+HELP
+}
+case ${1:-} in
+  --help|-h) usage; exit 0 ;;
+  '') ;;
+  *) usage >&2; exit 1 ;;
+esac
+[[ $# -le 1 ]] || fail 'Unexpected arguments. Use --help.'
+
+printf '\n  %sScena%s\n  Build locally. Review anywhere.\n\n' "$bold" "$reset"
+case $(uname -s) in
+  Linux) platform=Linux ;;
+  Darwin) platform=macOS ;;
+  *) fail 'Supported systems: Linux and macOS.' ;;
+esac
+case $(uname -m) in
+  x86_64|arm64|aarch64) ;;
+  *) fail 'Supported architectures: x86-64 and ARM64.' ;;
+esac
+for command in git cargo rustc node npm cc; do
+  command -v "$command" >/dev/null 2>&1 || fail "Missing $command. Install Git, stable Rust, Node.js/npm, and a C toolchain first."
+done
+node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)' \
+  || fail 'Node.js 22.12 or newer is required.'
+
+bin_dir=${SCENA_BIN_DIR:-"$HOME/.local/bin"}
+skills_dir=${SCENA_SKILLS_DIR:-"$HOME/.agents/skills"}
+ref=${SCENA_REF:-main}
+[[ $bin_dir = /* && $skills_dir = /* ]] || fail 'Installation directories must be absolute paths.'
+[[ ! -L "$skills_dir/scena" ]] || fail "Skill destination is a symlink: $skills_dir/scena. Choose SCENA_SKILLS_DIR."
+work=$(mktemp -d "${TMPDIR:-/tmp}/scena-install.XXXXXXXX")
+binary_stage=''
+skill_stage=''
+cleanup() {
+  rm -rf -- "$work"
+  [[ -z $binary_stage ]] || rm -f -- "$binary_stage"
+  [[ -z $skill_stage ]] || rm -rf -- "$skill_stage"
+  return 0
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+step=0
+run() {
+  step=$((step + 1))
+  printf '  %s[%s/4]%s %s\n' "$bold" "$step" "$reset" "$1"
+  shift
+  if ! "$@" >"$work/build.log" 2>&1; then
+    cat "$work/build.log" >&2
+    fail 'Installation failed. Existing installation stays available until the build succeeds.'
+  fi
+}
+info "$platform · $(uname -m) · $ref"
+printf '\n'
+run 'Fetch source' git clone --quiet --depth 1 --branch "$ref" -- https://github.com/vmarcosp/scena.git "$work/source"
+run 'Build browser interface' bash -c 'cd "$1" && npm --prefix web ci && npm --prefix web run build' _ "$work/source"
+# A stable cache makes repeated updates faster, without retaining a source checkout.
+export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/scena/target"
+run 'Compile native binary (first build can take a few minutes)' cargo build --manifest-path "$work/source/Cargo.toml" --locked --release
+run 'Check binary' "$CARGO_TARGET_DIR/release/scena" --version
+
+mkdir -p "$bin_dir" "$skills_dir"
+binary_stage=$(mktemp "$bin_dir/.scena.XXXXXXXX")
+install -m 755 "$CARGO_TARGET_DIR/release/scena" "$binary_stage"
+skill_stage=$(mktemp -d "$skills_dir/.scena.XXXXXXXX")
+cp -R "$work/source/.agents/skills/scena/." "$skill_stage/"
+# Stage complete assets before replacing the existing skill and executable.
+rm -rf -- "$skills_dir/scena"
+mv -- "$skill_stage" "$skills_dir/scena"
+skill_stage=''
+mv -f -- "$binary_stage" "$bin_dir/scena"
+binary_stage=''
+printf '\n  %sInstalled %s%s\n' "$green" "$("$bin_dir/scena" --version)" "$reset"
+printf '  Binary  %s\n  Skill   %s/scena\n\n' "$bin_dir/scena" "$skills_dir"
+case ":$PATH:" in
+  *":$bin_dir:"*) ;;
+  *) printf '  Add this to your shell profile:\n    export PATH=%q:"$PATH"\n\n' "$bin_dir" ;;
+esac
+printf '  Restart your agent to load the skill.\n  Run this installer again to update.\n\n'

@@ -2,6 +2,8 @@
 
 - The local review run is complete. The installed Codex walkthrough and Chromium suite passed.
   See the [implementation record](docs/delivery/local-review/implementation.md).
+- `install.sh` installs or updates the native binary and global Scena skill from `main`.
+  It supports Linux and macOS on x86-64 and ARM64; Linux x86-64 is verified locally.
 - `./package.sh` builds the Linux package. The Linux x86-64 archive includes the README,
   the Scena skill, and both HTML starters.
 - The checkout has the `$scena` and `$scena-qa` project skills. Browser QA uses

@@ -15,6 +15,11 @@ Start with one production Cargo package. Keep the service, preview, and storage 
 
 ## Installation and local commands
 
+`install.sh` fetches the selected Git ref and builds the web interface before the native Rust binary.
+It installs the binary in `~/.local/bin` and the skill in `~/.agents/skills`.
+The same command updates both. Linux and macOS support native x86-64 and ARM64 builds.
+Build dependencies remain user-managed. See the [installation instructions](../../../README.md#install-or-update).
+
 Package the compiled review UI with the Rust deliverable so the installed user needs the binary and skill. The build pipeline runs Vite before packaging Rust assets. A clean profile needs one install path and a way to discover the binary through the skill.
 
 | Operation | Initial CLI shape | Behavior |
