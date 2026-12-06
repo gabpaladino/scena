@@ -415,6 +415,12 @@ picks. We supplied the visible target names in **Reviewer label** and verified t
 **Needs review** in all three cases. An authenticated Codex CLI session created Tidal Lab with the
 installed P2 Scena skill. The table records the later review of that file with the P5 binary.
 
+The checkpoint B Linux x86-64 package was built from `b7c301a` with `./package-linux.sh`.
+Its SHA-256 is `7c44fecbc8d51a8d910f36b038220975e14a6ca7f7c6552be259f689c5f5501e`.
+The installed Chromium suite exited 0 with an extracted copy while Node and npm were unavailable
+to Scena. The package and the separate three-artifact ZIP are in `~/.local/state/scena/yokai/`.
+The P2 archive and its recorded checksum remain available for checkpoint A provenance.
+
 #### Physical iOS Safari checklist for P6
 
 Use the P6 operator's private device connection. Follow the [Linux install guide](../../../INSTALL.md)
