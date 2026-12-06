@@ -1459,8 +1459,29 @@
   measurementStyle.showPopover()
   measurementSheet = measurementStyle.sheet
 
-  function measureTarget(target) {
+  const pickedElements = new Map()
+  const locatorKey = target => target.tag + ':' + target.path.join('.')
+  function displayTarget({ target, sameRevision }) {
     const resolved = resolveTarget(target)
+    if (resolved.status !== 'ambiguous' || !sameRevision || target.kind === 'range') return resolved
+    // A unique authored anchor or the exact element picked in this document
+    // can show a location while the saved evidence remains unconfirmed.
+    let el
+    if (target.anchor) {
+      const matches = [...document.querySelectorAll('[data-scena-anchor]')].filter(node => anchorId(node) === target.anchor)
+      if (matches.length === 1) [el] = matches
+    } else {
+      const remembered = pickedElements.get(locatorKey(target))
+      if (remembered && located(target.path) === remembered.el && remembered.quote === target.quote) el = remembered.el
+    }
+    if (!el || !isVisible(el)) return resolved
+    const current = target.quote && evidence(el)
+    if (current && current.quote && current.quote !== target.quote) return resolved
+    return { ...resolved, el }
+  }
+
+  function measureTarget(entry) {
+    const resolved = displayTarget(entry)
     if (resolved.projection) return { status: 'hidden', box: null }
     // A pin's 44 px hit area has to fit without moving its exposed center.
     const box = resolved.el ? visibleTargetBox(resolved.el, resolved.range, innerHeight, 22) : null
@@ -1544,7 +1565,7 @@
     }
     if (msg.type === 'measure' && typeof msg.request === 'string' && /^[a-f0-9-]{36}$/.test(msg.request) &&
         Array.isArray(msg.targets) && msg.targets.length > 0 && msg.targets.length <= 4 &&
-        msg.targets.every(validStoredTarget)) {
+        msg.targets.every(entry => entry && typeof entry.sameRevision === 'boolean' && validStoredTarget(entry.target))) {
       watchGeometry()
       send({ type: 'geometry', request: msg.request, results: msg.targets.map(measureTarget) })
     }
@@ -1552,7 +1573,7 @@
     if ((reveal || msg.type === 'observe') && msg.target && typeof msg.target === 'object' &&
         validStoredTarget(msg.target) && typeof msg.request === 'string' && msg.request.length <= 64) {
       if (reveal) highlight(null)
-      const resolved = resolveTarget(msg.target)
+      const resolved = reveal ? displayTarget(msg) : resolveTarget(msg.target)
       const height = Number.isFinite(msg.visibleHeight) ?
         Math.max(1, Math.min(innerHeight, msg.visibleHeight)) : innerHeight
       const status = reveal && resolved.el && !revealMatch(resolved, height) ? 'ambiguous'
@@ -1583,6 +1604,11 @@
     if (!el || !isVisible(el)) return
     const target = evidence(el)
     if (!target) return
+    if (target.kind === 'element') {
+      const key = locatorKey(target)
+      if (pickedElements.size >= 64) pickedElements.delete(pickedElements.keys().next().value)
+      pickedElements.set(key, { el, quote: target.quote })
+    }
     highlight(el, 'locked')
     send({ type: 'pick', target })
   }

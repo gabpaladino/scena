@@ -8,7 +8,7 @@ import type { Pick } from '../threads/comment-composer'
 import { useReplyComposer } from '../threads/reply-composer'
 import { ThreadPanel } from '../threads/thread-panel'
 import type { DrawerSize, Filter } from '../threads/thread-panel'
-import { Icon, ReviewButton } from '../ui/review-controls'
+import { ReviewButton } from '../ui/review-controls'
 import { ReviewToolbar, statusText } from './review-toolbar'
 import { canWrite, useReview, writeReview } from './use-review'
 import type { Thread } from './use-review'
@@ -52,7 +52,8 @@ export function ReviewApp() {
     [review?.threads])
   const geometryTargets = useMemo(() => numbered
     .filter(({ thread }) => thread.lifecycle === 'open' || thread.thread === selected)
-    .map(({ thread }) => ({ thread: thread.thread, target: thread.current_target })), [numbered, selected])
+    .map(({ thread }) => ({ thread: thread.thread, target: thread.current_target,
+      sameRevision: thread.current_revision === revision })), [numbered, selected, revision])
   const validPick = pick?.revision === revision ? pick : null
   const validReplacement = replacement?.revision === revision ? replacement : null
   const composer = useCommentComposer({
@@ -130,7 +131,7 @@ export function ReviewApp() {
     observer.observe(surface)
     for (const element of occluders) observer.observe(element)
     return () => observer.disconnect()
-  }, [drawer, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment])
+  }, [drawer, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment, status])
 
   useLayoutEffect(() => {
     const previous = priorView.current
@@ -162,11 +163,11 @@ export function ReviewApp() {
     if (!canvas) return
     const chromeTop = Math.min(canvas.bottom, ...Array.from(stage.current?.querySelectorAll('[data-reveal-boundary]') ?? [],
       element => element.getBoundingClientRect().top))
-    preview.reveal(target, Math.max(1, chromeTop - canvas.top - 6))
+    preview.reveal(target, Math.max(1, chromeTop - canvas.top - 6), thread?.current_revision === revision)
   })
   useLayoutEffect(() => {
     if (ready) revealTarget()
-  }, [view, target && JSON.stringify(target), preview.sessionId, ready])
+  }, [view, target && JSON.stringify(target), thread?.current_revision, revision, preview.sessionId, ready])
 
   function focusToolbar() {
     const control = expanded ? threadsButton.current : expandButton.current
@@ -354,14 +355,12 @@ export function ReviewApp() {
   }
 
   return <main ref={shell} className="review-shell" onKeyDown={onEscape}>
-    <header className="review-shell-header flex min-h-8 shrink-0 items-center justify-between gap-2 px-0.5">
-      <div className="flex items-center gap-[7px] font-[630] tracking-[-.025em] text-action [&>svg]:size-[21px]">
-        <Icon name="mark" /><span>Scena</span>
-      </div>
-      <span role="status" className={status === 'Ready' ? 'sr-only' :
-        'min-w-0 text-right text-xs text-muted [overflow-wrap:anywhere]'}>{status}</span>
-    </header>
     <div ref={stage} className="relative isolate min-h-0 flex-1">
+      <span role="status" data-review-occluder={status === 'Ready' ? undefined : true}
+        className={status === 'Ready' ? 'sr-only' :
+          'pointer-events-none absolute top-2 right-2 z-[6] max-w-[calc(100%-16px)] rounded-[6px] bg-panel px-2 py-1 text-xs text-muted shadow-lift [overflow-wrap:anywhere]'}>
+        {status}
+      </span>
       <ArtifactPreview src={review?.preview} bridge={preview} threads={numbered} activeThread={selected}
         space={space} showPins={!inspecting && view.page !== 'compose' && view.page !== 'replace'}
         selectionAction={canPick && inspecting && preview.selection ? {

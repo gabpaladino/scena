@@ -90,13 +90,16 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
     {!!pins.length && <div aria-label="Thread pins" className="pointer-events-none absolute inset-0 z-[2]">
       {pins.map(({ item, box: [left, top] }) => {
         const { thread, number } = item
-        return <ReviewButton key={thread.thread} aria-label={`Thread ${number}: ${targetName(thread.original_target)}`}
+        const approximate = bridge.geometry.get(thread.thread)?.status === 'ambiguous'
+        return <ReviewButton key={thread.thread}
+          aria-label={`Thread ${number}: ${targetName(thread.original_target)}${approximate ? ', approximate location' : ''}`}
           aria-current={activeThread === thread.thread ? 'true' : undefined} data-thread-pin={thread.thread}
           className="group pointer-events-auto absolute grid size-11 place-items-center p-0 enabled:hover:bg-transparent"
           style={{ left, top }} onFocus={() => { focusedPin.current = thread.thread }}
           onBlur={event => { if (event.relatedTarget) focusedPin.current = null }}
           onClick={event => onOpenThread(thread, event.currentTarget)}>
-          <span className="grid min-h-[29px] min-w-[29px] place-items-center rounded-[7px_7px_7px_3px] bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-action group-hover:text-on-action group-aria-current:bg-action group-aria-current:text-on-action">
+          <span className={'grid min-h-[29px] min-w-[29px] place-items-center rounded-[7px_7px_7px_3px] bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-action group-hover:text-on-action group-aria-current:bg-action group-aria-current:text-on-action' +
+            (approximate ? ' border border-dashed border-muted' : '')}>
             {number}
           </span>
         </ReviewButton>

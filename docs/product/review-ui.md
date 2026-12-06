@@ -17,9 +17,11 @@ With Inspect off, the artifact behaves like an ordinary web page. The reviewer c
 
 The toolbar’s **Threads** control shows the number of open threads. When the Inbox opens, show search, Open and Resolved filters, and excerpts that help the reviewer choose a thread. Show numbered pins for visible open threads. Skip pins covered by review chrome. The list still reaches threads below the fold or with missing targets.
 
-Selecting a thread or pin opens the same conversation. Show the attached quote or target above messages. The target link reveals the artifact at that position and provides a way back to the Inbox. Show **Target removed** when the original anchor is gone. The drawer can close while leaving pins visible.
+Selecting a thread or pin opens the same conversation. Show the original quote when it adds context. Use **Show on artifact** in the thread menu to reveal the location and return to the Inbox. Show **Target removed** when the original anchor is gone. The drawer can close while leaving pins visible.
 
-Keep the reply field below the messages and the submit button on its own row. Disable posting while the field is empty. Put Resolve, Reopen, and Copy reference in the thread menu. Offer Undo after a status change. Keep draft text when a reviewer leaves a thread and returns.
+If evidence is incomplete in the same revision, a dashed pin can mark a unique authored anchor or the exact element selected in the open preview. The marker is approximate. After a revision change, Scena requires corroborating evidence to show a pin. The thread remains available in the Inbox.
+
+Keep the reply field below the messages and the submit button on its own row. Disable posting while the field is empty. Put Resolve, Reopen, and Copy reference in the thread menu. The copied reference gives the agent access to the stored location evidence. Offer Undo after a status change. Keep draft text when a reviewer leaves a thread and returns.
 
 Replies stay with the conversation across reloads and artifact revisions. Posting on a resolved thread keeps it resolved. The CLI includes replies in the same lookup as the original comment.
 

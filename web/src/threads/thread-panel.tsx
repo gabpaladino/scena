@@ -5,7 +5,7 @@ import { targetStates } from '../preview/use-preview-bridge'
 import type { TargetGeometry } from '../preview/preview-protocol'
 import { menuItem, menuPopup } from '../review/review-toolbar'
 import type { Snapshot, Thread } from '../review/use-review'
-import { buttonClass, EvidenceDetails, Icon, IconButton, ReviewButton } from '../ui/review-controls'
+import { buttonClass, Icon, IconButton, ReviewButton } from '../ui/review-controls'
 import { CommentComposer, pickPrompt, targetName } from './comment-composer'
 import type { Pick, useCommentComposer } from './comment-composer'
 import { ReplyComposer } from './reply-composer'
@@ -117,7 +117,7 @@ function InboxList({ filter, query, threads, scrollRef, onFilter, onQuery, onOpe
     </div>
     {matches.length ? <ul className="m-0 list-none p-0">
       {matches.map(({ thread, number }) => {
-        const attachment = geometry.get(thread.thread)?.status
+        const attachment = geometry.get(thread.thread)
         return <li key={thread.thread} className="border-0 border-solid border-border [&+li]:border-t">
           <ReviewButton data-thread-row={thread.thread} onClick={event => onOpen(thread, event.currentTarget)}
             className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-[9px] px-1 py-2.5 text-left text-ink">
@@ -128,7 +128,8 @@ function InboxList({ filter, query, threads, scrollRef, onFilter, onQuery, onOpe
               <span className="mt-[3px] line-clamp-2 text-[.8125rem] leading-[1.35] text-muted">{thread.body}</span>
             </span>
             <span className="grid justify-items-end gap-1 text-right text-[.6875rem] whitespace-nowrap text-muted">
-              {attachment === 'removed' || attachment === 'ambiguous' ? targetStates[attachment] : <Icon name="right" />}
+              {attachment && !attachment.box && (attachment.status === 'removed' || attachment.status === 'ambiguous')
+                ? targetStates[attachment.status] : <Icon name="right" />}
               {!!thread.replies.length && <span>{thread.replies.length} {thread.replies.length === 1 ? 'reply' : 'replies'}</span>}
             </span>
           </ReviewButton>
@@ -138,7 +139,7 @@ function InboxList({ filter, query, threads, scrollRef, onFilter, onQuery, onOpe
   </div>
 }
 
-function ThreadActions({ thread, review, pending, canWrite, canReplace, onCopy, onReplace, onLifecycle }:
+function ThreadActions({ thread, review, pending, canWrite, canReplace, onCopy, onReveal, onReplace, onLifecycle }:
   Extract<Pane, { page: 'conversation' }> & { canWrite: boolean }) {
   return <Menu.Root>
     <Menu.Trigger className={buttonClass + ' inline-flex items-center justify-center px-0'} aria-label="Thread actions">
@@ -147,6 +148,7 @@ function ThreadActions({ thread, review, pending, canWrite, canReplace, onCopy, 
     <Menu.Portal>
       <Menu.Positioner side="bottom" sideOffset={3} align="end" className="z-20">
         <Menu.Popup className={menuPopup}>
+          <Menu.Item className={menuItem} onClick={onReveal}>Show on artifact</Menu.Item>
           <Menu.Item className={menuItem} onClick={() => onCopy(review.review + '/' + thread.thread)}>Copy reference</Menu.Item>
           {canWrite && <>
             <Menu.Item className={menuItem} disabled={!canReplace} onClick={onReplace}>Replace attachment</Menu.Item>
@@ -160,19 +162,14 @@ function ThreadActions({ thread, review, pending, canWrite, canReplace, onCopy, 
   </Menu.Root>
 }
 
-function Conversation({ thread, review, replies, canWrite, onReveal, attachment, manualReference }:
+function Conversation({ thread, review, replies, canWrite, attachment, manualReference }:
   Extract<Pane, { page: 'conversation' }> & { canWrite: boolean, attachment?: TargetGeometry }) {
-  const current = thread.current_target
   const original = thread.original_target
   return <>
     <div className={drawerScroll}>
-      <ReviewButton aria-label={`Reveal ${targetName(current)}`} onClick={onReveal}
-        className="mb-2 flex w-full items-center gap-[9px] bg-field px-2 text-left leading-snug">
-        <Icon name="target" />
-        <span className="flex-1 truncate text-[.8rem]">{current.quote || targetName(current)}</span>
-        <Icon name="right" />
-      </ReviewButton>
-      {attachment && attachment.status !== 'attached' &&
+      {'kind' in original && original.kind === 'range' && original.quote && original.quote !== targetName(original) &&
+        <blockquote className="mx-0 mt-0 mb-2 text-[.8125rem] text-muted">“{original.quote}”</blockquote>}
+      {attachment && !attachment.box && attachment.status !== 'attached' &&
         <p className="my-1 text-xs text-muted">{targetStates[attachment.status]}</p>}
       {thread.lifecycle === 'resolved' && <p className="my-1 text-xs text-muted">Resolved</p>}
       {manualReference && <label className="mb-2 grid gap-1 text-xs">Thread reference
@@ -183,17 +180,6 @@ function Conversation({ thread, review, replies, canWrite, onReveal, attachment,
         <Message body={thread.body} date={thread.created_at} />
         {thread.replies.map(reply => <Message key={reply.id} body={reply.body} date={reply.created_at} reply />)}
       </article>
-      <EvidenceDetails label="Original target">
-        <p className="mx-2 my-1 text-xs text-muted">Revision {thread.original_revision}</p>
-        <p className="mx-2 my-1 text-[.8rem]">{original.before} <b>{original.quote}</b> {original.after}</p>
-        {original.incomplete && <p className="mx-2 my-1 text-xs text-muted">Target evidence incomplete</p>}
-        {original.truncated && <p className="mx-2 my-1 text-xs text-muted">Target evidence truncated</p>}
-      </EvidenceDetails>
-      <EvidenceDetails label="Current attachment">
-        <p className="mx-2 my-1 text-[.8rem]">{targetName(current)}</p>
-        <p className="mx-2 my-1 text-xs text-muted">Revision {thread.current_revision}</p>
-        <code className="mx-2 my-1 block select-all text-xs" data-testid="reference">{review.review}/{thread.thread}</code>
-      </EvidenceDetails>
     </div>
     {canWrite && <ReplyComposer thread={thread.thread} composer={replies} />}
   </>

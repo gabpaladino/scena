@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Snapshot } from '../review/use-review'
 import { geometryBatchSize, observationQuery, previewMessage } from './preview-protocol'
-import type { AttachmentStatus, Box, PreviewCommand, Target, TargetGeometry } from './preview-protocol'
+import type { AttachmentStatus, Box, GeometryTarget, PreviewCommand, Target, TargetGeometry } from './preview-protocol'
 
 export type PreviewMode = 'browse' | 'element' | 'text'
 type Phase = { state: 'loading' | 'ready' | 'timeout' } | { state: 'blocked', resource: string }
@@ -11,7 +11,7 @@ type Session = {
 }
 type Highlight = { boxes: Box[], hint: string }
 type Observation = { request: string, revision: string, status: AttachmentStatus | 'unavailable' }
-export type MeasurementTarget = { thread: string, target: Target }
+export type MeasurementTarget = GeometryTarget & { thread: string }
 type Measurement = {
   key: string
   remaining: MeasurementTarget[]
@@ -26,7 +26,7 @@ const noGeometry = new Map<string, TargetGeometry>()
 export const targetStates: Record<AttachmentStatus, string> = {
   attached: 'Attached',
   hidden: 'Target hidden',
-  ambiguous: 'Needs review',
+  ambiguous: 'Location unconfirmed',
   removed: 'Target removed',
 }
 
@@ -154,10 +154,11 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
     active.request = crypto.randomUUID()
     const batch = active.remaining.slice(0, geometryBatchSize)
     // Reserve room for the bridge envelope and split long, escaped quotes.
-    while (batch.length > 1 && JSON.stringify(batch.map(entry => entry.target)).length > 30_000) batch.pop()
+    const entries = () => batch.map(({ target, sameRevision }) => ({ target, sameRevision }))
+    while (batch.length > 1 && JSON.stringify(entries()).length > 30_000) batch.pop()
     active.batch = batch
     active.remaining = active.remaining.slice(batch.length)
-    send({ type: 'measure', targets: batch.map(entry => entry.target), request: active.request })
+    send({ type: 'measure', targets: entries(), request: active.request })
     batchTimeout.current = window.setTimeout(() => {
       if (measurement.current === active) sendBatch(active)
     }, 2000)
@@ -312,11 +313,11 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
-  function reveal(target: Target, visibleHeight: number) {
+  function reveal(target: Target, visibleHeight: number, sameRevision: boolean) {
     setAttachment('Target unavailable')
     session.current.revealRequest = crypto.randomUUID()
     if (phase.state === 'ready' && !closed) {
-      send({ type: 'reveal', target, request: session.current.revealRequest, visibleHeight })
+      send({ type: 'reveal', target, request: session.current.revealRequest, visibleHeight, sameRevision })
     }
   }
 

@@ -15,12 +15,13 @@ export type Target =
 export type Box = [left: number, top: number, width: number, height: number]
 export type AttachmentStatus = 'attached' | 'removed' | 'hidden' | 'ambiguous'
 export type TargetGeometry = { status: AttachmentStatus, box: Box | null }
+export type GeometryTarget = { target: Target, sameRevision: boolean }
 export const geometryBatchSize = 4
 export type PreviewCommand =
   | { type: 'mode', inspect: boolean, text: boolean, request: string }
   | { type: 'observe', target: Target, request: string }
-  | { type: 'reveal', target: Target, request: string, visibleHeight: number }
-  | { type: 'measure', targets: Target[], request: string }
+  | ({ type: 'reveal', request: string, visibleHeight: number } & GeometryTarget)
+  | { type: 'measure', targets: GeometryTarget[], request: string }
 
 type PreviewMessage = { generation: string, document: string } & (
   | { type: 'ready' | 'browse' | 'geometry-dirty' }
@@ -84,7 +85,7 @@ function validAttachment(status: unknown): status is AttachmentStatus {
 function validGeometry(value: unknown): value is TargetGeometry {
   if (!isRecord(value) || Object.keys(value).length !== 2 || !validAttachment(value.status)) return false
   if (value.box === null) return true
-  return value.status === 'attached' && validBox(value.box) &&
+  return (value.status === 'attached' || value.status === 'ambiguous') && validBox(value.box) &&
     value.box[0] >= 0 && value.box[1] >= 0 && value.box[2] > 0 && value.box[3] > 0
 }
 

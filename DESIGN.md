@@ -80,7 +80,7 @@ components:
 
 The approved review interface uses a grayscale Scena shell around the artifact. Let the artifact keep its own typography, colors, and layout. Give it the largest area on the screen. The floating toolbar and thread drawer should leave enough of the artifact visible to follow the conversation.
 
-The review uses a floating icon toolbar and one Inspect toggle. The Inbox and artifact pins open the same conversation. The prototype illustrates these interactions with sample data. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md) · [Prototype](docs/design/neutral-inbox/readme.md)
+The review frame gives the artifact the full viewport. The floating icon toolbar opens Inspect and the Inbox. Pins and Inbox rows open the same conversation. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md) · [Prototype](docs/design/neutral-inbox/readme.md)
 
 ## Colors
 
@@ -129,7 +129,7 @@ Use 11 px corners on the toolbar and drawer, 9 px on the viewport, 8 px on popov
 
 Show open threads as numbered pins where their targets are visible. Keep pins clear of the toolbar and drawer. The Inbox provides search, Open and Resolved filters, and a stable way to reach a thread whose pin is off-screen. Close the drawer to read the artifact with pins still visible.
 
-In a conversation, show the target or quote above messages and keep the reply composer visible at the bottom. Stack the field and **Post reply** button. Align the button to the right on desktop and use the full width on phones. Keep thread actions in the overflow menu. Show Resolve or Reopen according to state and offer Undo after either action.
+Open the conversation on its messages. Show the source quote when it adds context. Keep the reply composer at the bottom. Stack the field and **Post reply** button. Align the button to the right on desktop and use the full width on phones. Put **Show on artifact**, **Copy reference**, and lifecycle actions in the overflow menu. Offer Undo after Resolve or Reopen.
 
 ## Do's and Don'ts
 

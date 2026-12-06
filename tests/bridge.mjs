@@ -101,10 +101,12 @@ assert.deepEqual(receive(applied), applied)
 assert.equal(receive({ ...applied, request: 'invalid' }), null)
 assert.equal(receive({ ...applied, document: 'previous' }), null)
 assert.deepEqual(receive(geometry), geometry)
+const approximate = { ...geometry, results: [{ status: 'ambiguous', box: [8, 10, 1, 1] }] }
+assert.deepEqual(receive(approximate), approximate)
 for (const change of [
   { request: 'invalid' }, { document: 'superseded' }, { generation: 'old' }, { results: [] },
   { results: Array(5).fill(geometry.results[0]) },
-  { results: [{ status: 'ambiguous', box: [0, 0, 20, 10] }] },
+  { results: [{ status: 'removed', box: [0, 0, 20, 10] }] },
   { results: [{ status: 'attached', box: [0, -5, 20, 10] }] },
   { results: [{ status: 'attached', box: [0, 0, 0, 10] }] },
   { results: [{ status: 'attached', box: null, authority: 'extra' }] },

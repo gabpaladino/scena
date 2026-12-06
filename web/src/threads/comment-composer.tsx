@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { isRecord, validTarget } from '../preview/preview-protocol'
 import type { Target } from '../preview/preview-protocol'
-import { EvidenceDetails, ReviewButton } from '../ui/review-controls'
+import { ReviewButton } from '../ui/review-controls'
 import { writeReview } from '../review/use-review'
 import { commentLimit, useDraft } from './draft-storage'
 
@@ -105,19 +105,14 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
     setBody, setManualLabel, submit } = composer
   return <>
     <div className={scrollClass}>
-      {target ? <>
-        <p className="m-0 rounded-[6px] bg-field px-2.5 py-2 text-[.8rem]">{target.quote || targetName(target)}</p>
-        <EvidenceDetails label="Target context">
-          <p className="mx-2 my-1 text-[.8rem]">{target.before} <b>{target.quote}</b> {target.after}</p>
-        </EvidenceDetails>
-      </> : <ReviewButton onClick={onPick}>Pick a target</ReviewButton>}
-      {target?.incomplete && <p className="my-1 text-xs text-muted">Target evidence incomplete</p>}
-      {target && (target.incomplete || (!target.label && !target.quote)) &&
-        <label>Reviewer label (optional)
+      {target ? (target.quote || target.label) &&
+        <p className="m-0 rounded-[6px] bg-field px-2.5 py-2 text-[.8rem]">{target.quote || target.label}</p>
+        : <ReviewButton onClick={onPick}>Pick a target</ReviewButton>}
+      {target && !target.label && !target.quote &&
+        <label>Name this spot (optional)
           <input className={composerField + ' mt-1'} value={manualLabel} readOnly={readOnly}
             onChange={event => setManualLabel(event.target.value)} />
         </label>}
-      {target?.truncated && <p className="my-1 text-xs text-muted">Target evidence truncated</p>}
     </div>
     <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-[11px] py-2"
       onSubmit={event => { event.preventDefault(); void submit() }}>

@@ -153,7 +153,6 @@
       --inbox-content-min: 3.75rem;
       --inbox-scroll-chain: auto;
     }
-    [data-keyboard="true"] .review-shell-header { display: none; }
     [data-keyboard="true"] .review-dock[data-drawer="true"] { max-height: calc(100% - 8px); }
     [data-keyboard="true"] .review-toolbar [data-tip]::after,
     .review-dock:has(.inbox-drawer[data-size="expanded"]) .review-toolbar [data-tip]::after {
