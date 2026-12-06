@@ -822,7 +822,55 @@ def check_unmarked_input(source, js, visit, click, key, enter_text, button, fram
         assert result["original_target"]["quote"] == quote
         assert js("return !!document.querySelector('[data-scena-outline]')") == (status == "Attached")
 
+    frame()
+    js("""scrollTo(0, document.scrollingElement.scrollHeight);
+        const port = document.scrollingElement, scroll = port.scrollTo.bind(port);
+        port.scrollTo = options => { window.revealBehavior = options.behavior; scroll(options) }""")
+    top()
     assert_status("Attached", "attached")
+    frame()
+    assert js("return window.revealBehavior === 'instant'")
+    expanded_height = js("""const p = document.querySelector('#passage');
+        p.style.marginTop = '720px';
+        scrollTo(0, scrollY + p.getBoundingClientRect().bottom - innerHeight + 8);
+        return innerHeight""")
+    top()
+
+    def whole_range_outlined():
+        frame()
+        rects = js("""const p = document.querySelector('#passage');
+            return [p.querySelector('span').firstChild, p.lastChild].flatMap(node => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return [...range.getClientRects()].map(rect => rect.toJSON());
+            })""")
+        top()
+        return js("""const preview = document.querySelector('iframe').getBoundingClientRect();
+            const boxes = [...document.querySelectorAll('[data-scena-outline]')]
+                .map(el => el.getBoundingClientRect());
+            const rects = arguments[0], near = (a, b) => Math.abs(a - b) < 1;
+            const sameLine = (box, rect) => near(box.top - preview.top, rect.top) &&
+                near(box.bottom - preview.top, rect.bottom);
+            return new Set(rects.map(rect => rect.top)).size >= 2 &&
+                rects.every(rect => rect.top >= 0 && rect.bottom <= preview.height &&
+                    boxes.some(box => sameLine(box, rect) && box.left - preview.left <= rect.left + 1 &&
+                        box.right - preview.left >= rect.right - 1)) &&
+                boxes.every(box => rects.some(rect => sameLine(box, rect)));""", rects)
+
+    wait_for(whole_range_outlined)
+    button("Hide threads")
+    wait_for(whole_range_outlined)
+    frame()
+    assert js("""const p = document.querySelector('#passage'), range = document.createRange();
+        range.selectNodeContents(p.querySelector('span'));
+        const limit = arguments[0];
+        const first = range.getClientRects()[0];
+        scrollTo(0, scrollY + first.bottom - limit + 2);
+        return range.getClientRects()[0].bottom <= limit && p.getBoundingClientRect().bottom > limit;""", expanded_height)
+    top()
+    wait_for(whole_range_outlined)
+    button("Threads")
+    wait_for(whole_range_outlined)
     frame()
     js("passage.after(passage.cloneNode(true))")
     top()
@@ -835,6 +883,56 @@ def check_unmarked_input(source, js, visit, click, key, enter_text, button, fram
     assert js("return window.actions") == 1
     top()
     print("Unmarked controls, SVG, canvas, refinement, keyboard, touch, and native multiline text drag passed.")
+
+
+def check_locked_pick_resize(directory, visit, js, click, button, frame, top, ready):
+    content = '<div style="height:580px"></div><button id="target">Open plan</button><div style="height:1100px"></div>'
+    for nested in (True, False):
+        source = directory / ("nested-resize.html" if nested else "root-resize.html")
+        if nested:
+            markup = '<div id="port" style="height:100vh;overflow:auto">' + content + '</div>'
+        else:
+            markup = content
+        source.write_text('<!doctype html><meta charset="utf-8"><body style="margin:0">' + markup)
+        visit(source)
+        wait_for(ready)
+        button("Inspect")
+        frame()
+        assert js("""const target = document.querySelector('#target').getBoundingClientRect();
+            return target.top >= 0 && target.bottom <= innerHeight && scrollY === 0""")
+        click("#target")
+        top()
+        wait_for(lambda: js("return !!document.querySelector('textarea')"))
+
+        def target_visible():
+            frame()
+            try:
+                return js("""const rect = document.querySelector('#target').getBoundingClientRect();
+                    const port = document.querySelector('#port');
+                    return rect.top >= 0 && rect.bottom <= innerHeight &&
+                        (!port || (port.scrollTop > 0 && scrollY === 0 &&
+                        document.scrollingElement.scrollHeight === innerHeight));""") and outlined(js, "#target", frame, top)
+            finally:
+                top()
+
+        wait_for(target_visible)
+        if not nested:
+            frame()
+            scrolled = js("""scrollTo(0, 900);
+                return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                    resolve([scrollY, innerHeight, document.querySelector('#target').getBoundingClientRect().bottom]))));""")
+            assert scrolled[0] == 900 and scrolled[2] < 0, scrolled
+            top()
+        button("Hide threads")
+        if nested:
+            wait_for(target_visible)
+        else:
+            frame()
+            after = js("""return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                resolve([scrollY, innerHeight, document.querySelector('#target').getBoundingClientRect().bottom]))));""")
+            assert after[0] == scrolled[0] and after[1] > scrolled[1] and after[2] < 0, after
+            top()
+    print("Panel resize recovered a nested pick and preserved the scroll position after leaving a locked pick.")
 
 
 def check_reveal_evidence(directory, visit, js, click, button, enter_text, frame, top, lookup):
@@ -1061,11 +1159,217 @@ def check_confirmed_attachment(directory, visit, js, click, button, enter_text, 
     print("Cutover font, live target changes, unmarked move, canceled and stale replacements, and restart passed.")
 
 
+def check_linen(directory, js, visit, click, key, enter_text, button, frame, top, ready, cdp, viewport, zoom):
+    def fits_shell():
+        return js("return document.documentElement.scrollWidth === innerWidth")
+
+    def focused(label):
+        return js("""const el = document.activeElement;
+            return el.textContent === arguments[0] && el.matches(':focus-visible') &&
+                getComputedStyle(el).outlineWidth === '2px'""", label)
+
+    def visible_outline(selector):
+        frame()
+        try:
+            aligned = outlined(js, selector, frame, top)
+        finally:
+            top()
+        return aligned and js("""const outline = document.querySelector('[data-scena-outline]');
+            const box = outline.getBoundingClientRect(), preview = document.querySelector('iframe').getBoundingClientRect();
+            const style = getComputedStyle(outline);
+            const visible = Math.min(box.bottom, preview.bottom) - Math.max(box.top, preview.top);
+            return visible >= Math.min(box.height, preview.height) - 2 &&
+                style.outlineColor === arguments[0] && style.boxShadow.startsWith(arguments[1])""", stroke, outer)
+
+    for width, height, scale in [(1280, 800, 1), (390, 844, 1), (1280, 800, 2)]:
+        zoom(scale)
+        viewport(width, height)
+        for starter, scheme, selector, color, font, shell, stroke, outer in [
+            ("document", "light", "#decision", "rgb(251, 248, 240)", "Georgia", "rgb(238, 236, 228)",
+             "rgb(100, 140, 101)", "rgb(255, 255, 255)"),
+            ("interactive", "dark", "#advance", "rgb(19, 28, 35)", "system-ui", "rgb(32, 35, 30)",
+             "rgb(146, 194, 141)", "rgb(23, 29, 23)"),
+        ]:
+            cdp("Emulation.setEmulatedMedia", {"features": [
+                {"name": "prefers-color-scheme", "value": scheme},
+                {"name": "prefers-reduced-motion", "value": "reduce"},
+            ]})
+            source = directory / f"{starter}-{width}-{scale}.html"
+            shutil.copyfile(ROOT / "skills/scena/assets" / starter / "index.html", source)
+            visit(source)
+            wait_for(ready)
+            assert js("return [innerWidth, innerHeight, devicePixelRatio, visualViewport.scale]") == [
+                width // scale, height // scale, scale, 1]
+            assert js("return getComputedStyle(document.body).backgroundColor") == shell
+            assert fits_shell()
+            frame()
+            assert js("return getComputedStyle(document.body).backgroundColor") == color
+            assert js("return getComputedStyle(document.querySelector('h2')).fontFamily.includes(arguments[0])", font)
+            if starter == "interactive":
+                click("#advance")
+                click("input[value=degraded]")
+            js("window.panelProbe = true")
+            top()
+
+            button("Inspect")
+            wait_for(lambda: js("return !!document.querySelector('.anchor-hint')"))
+            frame()
+            # Start just inside the lower edge so opening the phone panel would
+            # cover this target if the frame kept its old scroll position.
+            x, y = js("""const el = document.querySelector(arguments[0]);
+                scrollTo({top: scrollY + el.getBoundingClientRect().bottom - innerHeight + 8, behavior: 'instant'});
+                const r = el.getBoundingClientRect();
+                return [r.left + r.width / 2, r.top + r.height / 2]""", selector)
+            top()
+            left, upper = js("const r = document.querySelector('iframe').getBoundingClientRect(); return [r.left, r.top]")
+            cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": left + x, "y": upper + y})
+            wait_for(lambda: visible_outline(selector))
+            key("\ue007")
+            wait_for(lambda: js("return !!document.querySelector('textarea')"))
+            wait_for(lambda: visible_outline(selector))
+            assert fits_shell()
+            assert js("""const aside = document.querySelector('aside'), r = aside.getBoundingClientRect(),
+                preview = document.querySelector('iframe').getBoundingClientRect();
+                return matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                    getComputedStyle(aside).scrollBehavior === 'auto' &&
+                    getComputedStyle(aside).transitionDuration === '0s' &&
+                    (innerWidth <= 768 ? r.top >= preview.bottom && preview.height >= 94 : r.left >= preview.right)""")
+            enter_text("Keep this review draft.")
+            key("\ue00c")
+            wait_for(lambda: focused("Browse"))
+            key("\ue004")
+            wait_for(lambda: focused("Inspect"))
+            key("\ue004")
+            wait_for(lambda: focused("Threads"))
+            if scale == 1 and width == 390:
+                # Approximate the reduced content viewport with a software keyboard.
+                enter_text(" Still editing.")
+                viewport(width, 440)
+                assert fits_shell()
+                assert js("return document.activeElement === document.querySelector('textarea')")
+                key("\ue004")
+                wait_for(lambda: focused("Post comment"))
+                viewport(width, height)
+            draft = js("return document.querySelector('textarea').value")
+            # The unchanged starter styles can require a reviewer label.
+            if js("return !!document.querySelector('aside input')"):
+                enter_text("Starter target", "aside input")
+            button("Pick text")
+            button("Browse")
+            js("document.querySelector('aside header button').focus()")
+            key("\ue007")
+            wait_for(lambda: focused("Threads"))
+            assert js("return !document.querySelector('aside')")
+            key("\ue007")
+            assert js("return document.querySelector('textarea').value") == draft
+            button("Post comment")
+            wait_for(lambda: js("return document.querySelectorAll('article').length === 1"))
+            button("Reveal")
+            wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Needs review'"))
+            assert js("return document.querySelector('article h2').textContent.includes('Starter target')")
+            button("Hide threads")
+            button("Threads")
+            frame()
+            assert js("return window.panelProbe === true")
+            if starter == "interactive":
+                assert js("""return document.querySelector('#advance').disabled &&
+                    document.querySelector('input[value=degraded]').checked &&
+                    document.querySelector('[aria-current=step]').textContent === 'Expand · 25%'""")
+            top()
+            print(f"Linen {starter} {width}x{height} at {scale * 100}%: colors, focus, draft, target state and panel reflow passed.")
+
+    zoom(1)
+    viewport(390, 844)
+    resource = "./" + "x" * 220
+    source = directory / "long-resource.html"
+    source.write_text(f"<script>fetch({json.dumps(resource)}).catch(() => {{}})</script>")
+    visit(source)
+    status = wait_for(lambda: js("""const status = document.querySelector('[role=status]')?.textContent;
+        return status?.startsWith('Blocked resource: ') && status"""))
+    displayed = status.removeprefix("Blocked resource: ")
+    assert len(displayed) == 180 and displayed.endswith("x" * 100), status
+    assert fits_shell()
+    assert js("""const label = document.querySelector('[role=status]'), range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getClientRects().length > 1 && label.scrollWidth <= label.clientWidth""")
+    old_src = js("return document.querySelector('iframe').src")
+    button("Reload")
+    wait_for(lambda: js("""return document.querySelector('iframe')?.src !== arguments[0] &&
+        document.querySelector('[role=status]')?.textContent === arguments[1]""", old_src, status))
+    button("Close")
+    assert js("""return !document.querySelector('iframe') && document.activeElement.textContent === 'Reload' &&
+        document.querySelector('[role=status]').textContent === 'Preview closed'""")
+    button("Reload")
+    wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === arguments[0]", status))
+    print("Phone-width startup warning wrapped all 180 characters. Reload, Close and reopen passed.")
+
+
+def check_preview_bundle(directory, source_dir, js, visit, click, enter_text, button, frame, top, ready, lookup):
+    for name, browse, selector, label, anchor, comment in [
+        ("northstar-decision", 'a[href="#rollback-owner"]', "#rollback-owner h2", "Open decision", "rollback-owner",
+         "Can we name the person who owns rollback?"),
+        ("northstar-rollout", '[data-condition="degraded"]', "#health-gates h2", "Health gates", "health-gates",
+         "What signals tell us when to roll back?"),
+        ("tidal-lab", "#high-tide", "#high-tide span", "High tide", None, "Which datum should observers log here?"),
+    ]:
+        source = directory / f"{name}.html"
+        shutil.copyfile(source_dir / source.name, source)
+        visit("./" + source.name)
+        wait_for(ready)
+        frame()
+        marker = None
+        if name == "tidal-lab":
+            assert js("return document.querySelector('#water-level').textContent") == "0.4 m"
+            marker = js("return document.querySelector('#tide-marker').style.transform")
+        click(browse)
+
+        def browse_state():
+            if name == "northstar-decision":
+                return js("return location.hash === '#rollback-owner'")
+            if name == "northstar-rollout":
+                return js("""return document.querySelector('#advance').disabled &&
+                    document.querySelector('#latency').textContent === '310 ms' &&
+                    document.querySelector('[data-condition=degraded]').getAttribute('aria-pressed') === 'true'""")
+            return js("""return document.querySelector('#water-level').textContent === '2.8 m' &&
+                document.querySelector('#tide-marker').style.transform !== arguments[0] &&
+                document.querySelector('#high-tide').getAttribute('aria-pressed') === 'true'""", marker)
+
+        assert browse_state()
+        top()
+        button("Inspect")
+        frame()
+        click(selector)
+        top()
+        wait_for(lambda: js("return !!document.querySelector('textarea')"))
+        enter_text(comment)
+        # Keep the fixture styles. Supply a label when the bridge can only
+        # capture a locator and marks the original evidence incomplete.
+        incomplete = js("return !!document.querySelector('aside input')")
+        if incomplete:
+            enter_text(label, "aside input")
+        button("Post comment")
+        reference = wait_for(lambda: js("return document.querySelector('article code')?.textContent"))
+        saved = lookup(reference)["original_target"]
+        assert saved.get("anchor") == anchor and label in (saved["label"] + saved["quote"]), saved
+        button("Browse")
+        button("Reveal")
+        status = "Needs review" if incomplete else "Attached"
+        wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === arguments[0]", status))
+        frame()
+        assert browse_state()
+        top()
+        print(f"{source.name}: Browse action and {label} comment passed. Reveal reported {status}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", nargs=3, type=Path, metavar=("BINARY", "SKILL_DIR", "PROPOSAL"),
                         help="use an installed binary, skill directory, and packaged Cutover fixture")
+    parser.add_argument("--qa-bundle", type=Path, metavar="DIRECTORY",
+                        help="check disposable copies of the three prepared checkpoint B artifacts")
     args = parser.parse_args()
+    if args.installed and args.qa_bundle:
+        parser.error("choose either --installed or --qa-bundle")
     if args.installed:
         binary, skill, fixture = (path.resolve(strict=True) for path in args.installed)
         if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -1085,6 +1389,11 @@ def main():
             env.update(SCENA_PROFILE=str(profile), PATH=str(binary.parent))
             assert all(shutil.which(tool, path=env["PATH"]) is None for tool in ("node", "npm"))
             print(f"Installed binary {binary}; private temporary profile; node and npm absent from Scena PATH.")
+
+        if args.qa_bundle:
+            profile = Path(temp) / "profile"
+            profile.mkdir(mode=0o700)
+            env["SCENA_PROFILE"] = str(profile)
 
         def scena(*command):
             return subprocess.check_output([binary, *command], env=env, cwd=temp, text=True)
@@ -1130,6 +1439,30 @@ def main():
 
             def js(script, *args):
                 return call(prefix + "/execute/sync", {"script": script, "args": args})
+
+            def cdp(cmd, params):
+                return call(prefix + "/goog/cdp/execute", {"cmd": cmd, "params": params})
+
+            def viewport(width, height):
+                cdp("Emulation.setDeviceMetricsOverride", {
+                    "width": width, "height": height, "deviceScaleFactor": 1, "mobile": False,
+                })
+
+            def zoom(scale):
+                # Use Chromium's page zoom setting. Pinch zoom does not reflow CSS.
+                call(prefix + "/url", {"url": "chrome://settings/appearance"})
+                assert js("""function find(root) {
+                    const select = root.querySelector('#zoomLevel');
+                    if (select) return select;
+                    for (const el of root.querySelectorAll('*')) {
+                        const match = el.shadowRoot && find(el.shadowRoot);
+                        if (match) return match;
+                    }
+                }
+                const select = find(document);
+                select.value = String(arguments[0]);
+                select.dispatchEvent(new Event('change'));
+                return select.value""", scale) == str(scale)
 
             def visit(path):
                 call(prefix + "/url", {"url": open_artifact(path)})
@@ -1194,6 +1527,13 @@ def main():
                 print("Chromium", session["capabilities"]["browserVersion"])
                 call(prefix + "/goog/cdp/execute", {"cmd": "Emulation.setEmulatedMedia",
                      "params": {"features": [{"name": "prefers-color-scheme", "value": "dark"}]}})
+                if args.qa_bundle:
+                    viewport(390, 844)
+                    check_preview_bundle(Path(temp), args.qa_bundle, js, visit, click, enter_text, button,
+                                         frame, top, ready,
+                                         lambda ref: json.loads(scena("threads", "show", ref, "--json")))
+                    return
+
                 if args.installed:
                     document = Path(temp) / "document.html"
                     shutil.copyfile(skill / "assets/document/index.html", document)
@@ -1402,6 +1742,7 @@ def main():
                 wait_for(lambda: js("return document.querySelector('iframe')?.src !== arguments[0]", original_src) and ready())
                 assert js("return document.querySelector('textarea')?.value") == "Keep my draft."
                 assert js("return document.body.textContent.includes('Pick a target in the current preview.')")
+                assert js("return document.querySelector('section button').disabled")
                 pick()
                 button("Post comment")
                 wait_for(lambda: js("return document.body.textContent.includes('Keep my draft.') && !document.querySelector('textarea')?.value"))
@@ -1510,9 +1851,15 @@ def main():
                 print("CLI reconciliation updated the live shell. Launcher recovery restored Browse and owner writes after source loss.")
                 check_evidence(proposal, js, visit, pick, click, key, enter_text, button, frame, top, wait_for, lookup)
                 check_rendered_geometry(Path(temp), js, visit, click, enter_text, button, frame, top, lookup)
+                viewport(390, 844)
+                cdp("Emulation.setEmulatedMedia", {"features": [
+                    {"name": "prefers-color-scheme", "value": "dark"},
+                    {"name": "prefers-reduced-motion", "value": "reduce"},
+                ]})
                 check_unmarked_input(Path(temp) / "unmarked-input.html", js, visit, click, key, enter_text,
-                                     button, frame, top, lookup, lambda cmd, params: call(prefix + "/goog/cdp/execute",
-                                                                                 {"cmd": cmd, "params": params}))
+                                     button, frame, top, lookup, cdp)
+                check_locked_pick_resize(Path(temp), visit, js, click, button, frame, top, ready)
+                cdp("Emulation.clearDeviceMetricsOverride", {})
                 check_reveal_evidence(Path(temp), visit, js, click, button, enter_text, frame, top, lookup)
                 check_confirmed_attachment(Path(temp), visit, js, click, button, enter_text, frame, top, ready, lookup, scena)
                 boxless = Path(temp) / "boxless-navigation.html"
@@ -1654,6 +2001,9 @@ def main():
                 direct_review_url = js("return location.href")
                 check_reconnect(direct_review_url, routed,
                                 lambda url: call(prefix + "/url", {"url": url}), js, frame, top)
+                if not args.installed:
+                    check_linen(Path(temp), js, visit, click, key, enter_text, button, frame, top, ready,
+                                cdp, viewport, zoom)
                 if args.installed:
                     offline_dir = Path(temp) / "offline"
                     offline_dir.mkdir()

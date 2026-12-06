@@ -1213,22 +1213,22 @@
   }
   // Predict translations in ordinary scrollports using current layout. Each
   // port's contents move together, while its own clip stays in place.
-  function scrollProjection(node, rect) {
+  function scrollProjection(firstPort, rect, delta = scrollDelta) {
     const projection = new Map()
     const root = document.scrollingElement
     const axis = (value, max, delta) => {
       const position = delta > 0 ? Math.ceil(value + delta) : Math.floor(value + delta)
       return Math.max(0, Math.min(max, position)) - value
     }
-    for (let port = node.parentElement; port && port !== root; port = port.parentElement) {
+    for (let port = firstPort; port && port !== root; port = port.parentElement) {
       const css = getComputedStyle(port)
       const scrollX = ['auto', 'scroll'].includes(css.overflowX) && port.scrollWidth > port.clientWidth
       const scrollY = ['auto', 'scroll'].includes(css.overflowY) && port.scrollHeight > port.clientHeight
       if (!scrollX && !scrollY) continue
       const bounds = port.getBoundingClientRect()
       const left = bounds.left + port.clientLeft, top = bounds.top + port.clientTop
-      const x = scrollX ? scrollDelta(rect.left, rect.right, left, left + port.clientWidth) : 0
-      const y = scrollY ? scrollDelta(rect.top, rect.bottom, top, top + port.clientHeight) : 0
+      const x = scrollX ? delta(rect.left, rect.right, left, left + port.clientWidth) : 0
+      const y = scrollY ? delta(rect.top, rect.bottom, top, top + port.clientHeight) : 0
       if (!x && !y) continue
       if (css.direction !== 'ltr' || css.writingMode !== 'horizontal-tb' ||
           !supportedPaint(css) || clipBounds(port).uncertain) return null
@@ -1265,7 +1265,7 @@
     let fragments = 0
     for (const [node, rect] of scrollFragments(el, kind)) {
       if (!node || ++fragments > 1024) return null
-      const plan = scrollProjection(node, rect)
+      const plan = scrollProjection(node.parentElement, rect)
       if (!plan) return null
       if (!plan.size || plans.some(other => plan.size === other.size &&
           Array.from(plan).every(([port, offset]) => other.get(port)?.x === offset.x &&
@@ -1362,6 +1362,11 @@
       if (revealScrolls.get(target) === pending) revealScrolls.delete(target)
     }, 250)
   }
+  function applyScrollProjection(projection) {
+    if (!projection) return
+    for (const [port, offset] of projection)
+      scrollForReveal(port, port.scrollLeft + offset.x, port.scrollTop + offset.y)
+  }
   function revealMatch({ el, range, projection }) {
     const host = range?.startContainer.parentElement
     const rect = range ? projectedRect(range.getClientRects()[0], host, projection)
@@ -1378,10 +1383,7 @@
           ['fixed', 'sticky'].includes(getComputedStyle(node, side || null).position))) return false
       }
     }
-    if (projection) {
-      for (const [port, offset] of projection)
-        scrollForReveal(port, port.scrollLeft + offset.x, port.scrollTop + offset.y)
-    }
+    applyScrollProjection(projection)
     const root = document.scrollingElement
     if (root) scrollForReveal(root, root.scrollLeft + x, root.scrollTop + y)
     highlight(el, 'locked', range)
@@ -1389,19 +1391,57 @@
   }
   let highlightState, highlightedRange
   let highlightFrame, previousHighlight
+  let highlightViewport
   function breadcrumb(el) {
     const label = el.hasAttribute('data-scena-anchor') && anchorId(el)
     return Array.from(label || [el.parentElement?.localName, el.localName].filter(Boolean).join(' › '))
       .slice(0, 48).join('')
   }
+  function resizeScrollDelta(start, end, min, max) {
+    if (end - start <= max - min) return scrollDelta(start, end, min, max)
+    return start > min ? start - min : Math.min(0, end - max)
+  }
+  function keepHighlightInView(width, height) {
+    const anchor = highlightedRange ? null : anchorFragments(highlighted, true).next().value
+    const rect = highlightedRange?.getBoundingClientRect() || anchor?.rect
+    if (!rect?.width || !rect.height) return
+    const node = highlightedRange?.commonAncestorContainer || anchor.range?.startContainer || anchor.host
+    const firstPort = highlightedRange && node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement
+    const projection = scrollProjection(firstPort, rect, resizeScrollDelta)
+    if (!projection) return
+    applyScrollProjection(projection)
+    const current = highlightedRange?.getBoundingClientRect() || projectedRect(rect, node, projection)
+    const root = document.scrollingElement
+    if (root) {
+      const x = resizeScrollDelta(current.left, current.right, 0, width)
+      const y = resizeScrollDelta(current.top, current.bottom, 0, height)
+      scrollForReveal(root, root.scrollLeft + x, root.scrollTop + y)
+    }
+  }
   function positionHighlight() {
     if (!highlighted?.isConnected) highlighted = highlightedRange = null
-    let geometry = { box: null }
-    if (highlightedRange) geometry = { boxes: rangeBoxes(highlightedRange) }
-    else if (highlighted) {
-      const rect = anchorFragments(highlighted, false).next().value?.rect
-      if (rect) geometry.box = [rect.x, rect.y, rect.width, rect.height]
+    const width = innerWidth, height = innerHeight
+    // A panel can reflow the frame after a pick or reveal. Keep a visible
+    // target in view across that resize, while allowing ordinary scrolling.
+    if (highlighted && highlightViewport?.visible && highlightState !== 'hover' &&
+        (highlightViewport.width !== width || highlightViewport.height !== height)) {
+      keepHighlightInView(width, height)
     }
+    let visible = false
+    let geometry = { box: null }
+    if (highlightedRange) {
+      geometry = { boxes: rangeBoxes(highlightedRange) }
+      visible = geometry.boxes.length > 0
+    } else if (highlighted) {
+      const fragment = anchorFragments(highlighted, false).next().value
+      if (fragment) {
+        const { rect, clip } = fragment
+        geometry.box = [rect.x, rect.y, rect.width, rect.height]
+        visible = intersects(rect, { ...clip, left: Math.max(0, clip.left), top: Math.max(0, clip.top),
+          right: Math.min(width, clip.right), bottom: Math.min(height, clip.bottom) })
+      }
+    }
+    highlightViewport = { width, height, visible }
     const hint = geometry.box && highlightState === 'hover' ? breadcrumb(highlighted) : ''
     const key = JSON.stringify([geometry, hint])
     if (key !== previousHighlight) {
@@ -1415,6 +1455,7 @@
     highlighted = el
     highlightedRange = range
     highlightState = state
+    highlightViewport = null
     positionHighlight()
   }
   const measurementStyle = document.createElement('style')

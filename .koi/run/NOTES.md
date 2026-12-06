@@ -31,3 +31,8 @@ _(empty at begin)_
 
 - The orchestrator prepared the three disposable fixtures under `~/.local/state/scena/yokai/preview-kit/` before P5. `README.md` has open commands, Browse actions, and comment targets. Reuse the brief, rollout simulator, and `tidal-lab.html` during P5 QA.
 - An authenticated Codex CLI session used the installed P2 skill and passed `scena open tidal-lab.html --no-browser`. The private transcript lives under the directory named by `~/.local/state/scena/yokai/qa-generated-current`. The fixture has no authored anchors. Chromium 152 verified the SVG, nested range text, and tap from Low tide (0.4 m) to High tide (2.8 m) offline at 390 × 844. Verify the review shell with the P5 binary before checkpoint B.
+
+## P5
+
+- Chromium passed desktop and phone sizes, 200% page zoom, reduced motion, safe scroll restoration after panel toggles, and draft recovery. The three-artifact QA bundle passed at phone width with reviewer labels where automatic capture was incomplete.
+- P6 remains gated. Use the physical Safari checklist in the implementation record. Scena requires an exact loopback host and the normal launcher is local to the owner's machine. Confirm the device and private route before opening the review there.

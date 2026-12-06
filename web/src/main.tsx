@@ -89,15 +89,34 @@ function App() {
   const [selected, setSelected] = useState('')
   const [attachment, setAttachment] = useState('')
   const [highlight, setHighlight] = useState<{ boxes: number[][], hint: string } | null>(null)
+  const shell = useRef<HTMLElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   const browse = useRef<HTMLButtonElement>(null)
   const toolbarThreads = useRef<HTMLButtonElement>(null)
+  const reloadPreview = useRef<HTMLButtonElement>(null)
   const session = useRef({ generation: '', document: '', state: 'loading', request: '' })
   const lifetime = useRef<MessagePort | null>(null)
   const observations = useRef(new Map<string, number>())
   const timer = useRef<number | undefined>(undefined)
   const revision = review?.revision
   const generation = revision + '-' + reload
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    function fitViewport() {
+      // The software keyboard can shrink the visible area without resizing
+      // the layout viewport. Leave pinch zoom under the browser's control.
+      if (viewport?.scale === 1 && viewport.height < window.innerHeight) {
+        shell.current?.style.setProperty('--shell-height', viewport.height + 'px')
+      } else {
+        shell.current?.style.removeProperty('--shell-height')
+      }
+    }
+    fitViewport()
+    viewport.addEventListener('resize', fitViewport)
+    return () => viewport.removeEventListener('resize', fitViewport)
+  }, [])
 
   function send(message: object) {
     const { generation, document } = session.current
@@ -211,7 +230,6 @@ function App() {
 
   function mode(next: boolean, text = false) {
     setSelection(null)
-    if (text !== textMode) setPick(null)
     setTextMode(text)
     if (next) frame.current?.focus()
     setInspect(next)
@@ -314,97 +332,108 @@ function App() {
   }
   const validPick = pick && pick.revision === revision
   const draftTarget = attempt?.target ?? (validPick ? pick.target : null)
-  return <main onKeyDown={event => {
+  const previewProblem = !closed && status !== 'Ready' && status !== 'Loading preview'
+  return <main ref={shell} onKeyDown={event => {
     if (event.key === 'Escape' && inspect) {
       event.preventDefault()
       mode(false)
       browse.current?.focus()
     }
   }}>
-    <div className="workspace">
-      <div className="canvas">
-        {!closed && review && <iframe key={generation} ref={frame} sandbox="allow-scripts"
-          title="Artifact preview" src={review.preview + '&generation=' + generation}
-          referrerPolicy="no-referrer" onLoad={loaded} />}
-        {!closed && status === 'Ready' && highlight && <>
-          {highlight.boxes.map(([left, top, width, height], i) =>
-            <div key={i} aria-hidden="true" data-scena-outline style={{ left, top, width, height }} />)}
-          {highlight.hint && <span aria-hidden="true" className="anchor-hint"
-            style={{ left: `clamp(0px, ${highlight.boxes[0][0]}px, 100% - 96px)`, top: Math.max(0, highlight.boxes[0][1] - 20) }}>
-            {highlight.hint}</span>}
-        </>}
-      </div>
-      {panel && <aside aria-label="Threads">
-        <header><h1>Threads</h1><button onClick={closePanel}>Hide threads</button></header>
-        {replacing && <section aria-label="Replacement attachment">
-          <h2>Replace attachment</h2>
-          <blockquote>{review?.threads.find(thread => thread.thread === replacing)?.body}</blockquote>
-          <p>{validPick ? targetName(pick.target) : 'Pick a target in the current preview.'}</p>
-          {validPick && pick.target.incomplete && <p>Target evidence incomplete</p>}
-          {validPick && pick.target.truncated && <p>Target evidence truncated</p>}
-          <button disabled={!validPick || pending || closed || status !== 'Ready'} onClick={confirmAttachment}>Confirm replacement</button>
-          <button disabled={pending} onClick={() => { setReplacing(''); setPick(null); mode(false) }}>Cancel replacement</button>
-        </section>}
-        {!replacing && (pick || body || attempt) && <section aria-label="Comment draft">
-          <h2>Comment</h2>
-          <p>{draftTarget ? targetName(draftTarget) : 'Pick a target in the current preview.'}</p>
-          {draftTarget && <details><summary>Target context</summary>
-            <p>{draftTarget.before} <b>{draftTarget.quote}</b> {draftTarget.after}</p></details>}
-          {draftTarget?.incomplete && <p>Target evidence incomplete</p>}
-          {draftTarget && (draftTarget.incomplete || (!draftTarget.label && !draftTarget.quote)) &&
-            <label>Reviewer label (optional)
-              <input value={manualLabel} readOnly={!!attempt || pending}
-                onChange={e => setManualLabel(Array.from(e.target.value).slice(0, 256).join(''))} />
-            </label>}
-          {draftTarget?.truncated && <p>Target evidence truncated</p>}
-          <textarea aria-label="Comment" aria-describedby="comment-limit" aria-invalid={excess > 0} value={body} readOnly={!!attempt || pending} onChange={e => setBody(e.target.value)} />
-          <small id="comment-limit">{excess > 0
-            ? `Remove ${excess} more character${excess === 1 ? '' : 's'} to post.`
-            : '8,192 characters maximum.'}</small>
-          <button disabled={pending || (!attempt && (!validPick || !body.trim() || excess > 0))} onClick={submit}>
-            {attempt ? 'Retry comment' : 'Post comment'}</button>
-        </section>}
-        {notice && <p role="alert">{notice}</p>}
-        {!review?.threads.length && !pick && !body && <p>No threads yet.</p>}
-        {review?.threads.map(thread => {
-          const reference = review.review + '/' + thread.thread
-          return <article key={thread.thread}><h2>{targetName(thread.original_target)}</h2>
-            <span>{thread.lifecycle === 'open' ? 'Open' : 'Resolved'}</span>
-            <blockquote>{thread.body}</blockquote>
-            <details><summary>Original target</summary><p>Revision {thread.original_revision}</p><p>{thread.original_target.before} <b>{thread.original_target.quote}</b> {thread.original_target.after}</p>
-              {thread.original_target.incomplete && <span>Target evidence incomplete</span>}
-              {thread.original_target.truncated && <span>Target evidence truncated</span>}</details>
-            <details><summary>Current attachment</summary><p>{targetName(thread.current_target)}</p>
-              <p>Revision {thread.current_revision}</p></details>
-            <code data-testid="reference">{reference}</code>
-            <button onClick={() => navigator.clipboard.writeText(reference).catch(() => setNotice('Select the reference to copy it.'))}>Copy reference</button>
-            <button onClick={() => reveal(thread)}>Reveal</button>
-            <button disabled={!authority || pending || !!attempt || closed || status !== 'Ready'} onClick={() => {
-              setReplacing(thread.thread); setPick(null); setNotice(''); mode(true)
-            }}>Replace attachment</button>
-            <button disabled={!authority || pending} onClick={() => lifecycle(thread)}>{thread.lifecycle === 'open' ? 'Resolve' : 'Reopen'}</button>
-            {selected === thread.thread && <p>{attachment || 'Target unavailable'}</p>}
-          </article>
-        })}
-      </aside>}
+    <div className="canvas">
+      {!closed && review && <iframe key={generation} ref={frame} sandbox="allow-scripts"
+        title="Artifact preview" src={review.preview + '&generation=' + generation}
+        referrerPolicy="no-referrer" onLoad={loaded} />}
+      {!closed && status === 'Ready' && highlight && <>
+        {highlight.boxes.map(([left, top, width, height], i) =>
+          <div key={i} aria-hidden="true" data-scena-outline style={{ left, top, width, height }} />)}
+        {highlight.hint && <span aria-hidden="true" className="anchor-hint"
+          style={{ left: `clamp(4px, ${highlight.boxes[0][0]}px, 100% - min(9rem, 50%))`, top: Math.max(0, highlight.boxes[0][1] - 20) }}>
+          {highlight.hint}</span>}
+      </>}
     </div>
     <footer aria-label="Preview controls">
-      <button ref={browse} aria-pressed={!inspect} onClick={() => mode(false)}>Browse</button>
-      <button aria-pressed={inspect && !textMode} disabled={!authority || status !== 'Ready' || closed} onClick={() => mode(true)}>Inspect</button>
-      <button aria-pressed={inspect && textMode} disabled={!authority || status !== 'Ready' || closed}
-        onClick={() => mode(true, true)}>Pick text</button>
-      {inspect && !textMode && ['parent', 'child', 'overlap'].map(direction =>
-        <button key={direction} onClick={() => send({ type: 'refine', direction })}>
-          {direction[0].toUpperCase() + direction.slice(1)}</button>)}
-      {inspect && textMode && selection && <button disabled={pending || !!attempt} onClick={acceptSelection}>
-        {replacing ? 'Use selection' : 'Comment on selection'}</button>}
-      <button ref={toolbarThreads} aria-expanded={panel} onClick={() => setPanel(!panel)}>Threads</button>
-      <span role="status">{closed ? 'Preview closed' : status}</span>
-      {connection && <span>{connection}</span>}
-      {review && review.source_status !== 'available' && <span>{review.source_status === 'invalid' ? 'Invalid source' : 'Source unavailable'}</span>}
-      <button onClick={() => { setClosed(false); setReload(n => n + 1) }}>Reload</button>
-      {!closed && <button onClick={() => setClosed(true)}>Close</button>}
+      <div className="review-tools" role="group" aria-label="Review tools">
+        <button ref={browse} aria-pressed={!inspect} onClick={() => mode(false)}>Browse</button>
+        <button aria-pressed={inspect && !textMode} disabled={!authority || status !== 'Ready' || closed} onClick={() => mode(true)}>Inspect</button>
+        <button ref={toolbarThreads} aria-controls={panel ? 'threads' : undefined} aria-expanded={panel}
+          onClick={() => panel ? closePanel() : setPanel(true)}>Threads</button>
+      </div>
+      <div className="target-tools" role="group" aria-label="Inspect tools">
+        <button aria-pressed={inspect && textMode} disabled={!authority || status !== 'Ready' || closed}
+          onClick={() => mode(true, true)}>Pick text</button>
+        {inspect && !textMode && ['parent', 'child', 'overlap'].map(direction =>
+          <button key={direction} disabled={status !== 'Ready' || closed} onClick={() => send({ type: 'refine', direction })}>
+            {direction[0].toUpperCase() + direction.slice(1)}</button>)}
+        {inspect && textMode && <button disabled={!selection || pending || !!attempt} onClick={acceptSelection}>
+          {replacing ? 'Use selection' : 'Comment on selection'}</button>}
+      </div>
+      <div className="preview-status">
+        <div className="status-text">
+          <span role="status" className={previewProblem ? 'warning' : undefined}>{closed ? 'Preview closed' : status}</span>
+          {connection && <span>{connection}</span>}
+          {review && review.source_status !== 'available' && <span className="warning">{review.source_status === 'invalid' ? 'Invalid source' : 'Source unavailable'}</span>}
+        </div>
+        <div className="recovery-tools">
+          <button ref={reloadPreview} onClick={() => { setClosed(false); setReload(n => n + 1) }}>Reload</button>
+          {!closed && <button onClick={() => { setClosed(true); reloadPreview.current?.focus() }}>Close</button>}
+        </div>
+      </div>
     </footer>
+    {panel && <aside id="threads" aria-label="Threads">
+      <header><h1>Threads</h1><button onClick={closePanel}>Hide threads</button></header>
+      {replacing && <section aria-label="Replacement attachment">
+        <h2>Replace attachment</h2>
+        <blockquote>{review?.threads.find(thread => thread.thread === replacing)?.body}</blockquote>
+        <p>{validPick ? targetName(pick.target) : 'Pick a target in the current preview.'}</p>
+        {validPick && pick.target.incomplete && <p>Target evidence incomplete</p>}
+        {validPick && pick.target.truncated && <p>Target evidence truncated</p>}
+        <button disabled={!validPick || pending || closed || status !== 'Ready'} onClick={confirmAttachment}>Confirm replacement</button>
+        <button disabled={pending} onClick={() => { setReplacing(''); setPick(null); mode(false) }}>Cancel replacement</button>
+      </section>}
+      {!replacing && (pick || body || attempt) && <section aria-label="Comment draft">
+        <h2>Comment</h2>
+        <p>{draftTarget ? targetName(draftTarget) : 'Pick a target in the current preview.'}</p>
+        {draftTarget && <details><summary>Target context</summary>
+          <p>{draftTarget.before} <b>{draftTarget.quote}</b> {draftTarget.after}</p></details>}
+        {draftTarget?.incomplete && <p>Target evidence incomplete</p>}
+        {draftTarget && (draftTarget.incomplete || (!draftTarget.label && !draftTarget.quote)) &&
+          <label>Reviewer label (optional)
+            <input value={manualLabel} readOnly={!!attempt || pending}
+              onChange={e => setManualLabel(Array.from(e.target.value).slice(0, 256).join(''))} />
+          </label>}
+        {draftTarget?.truncated && <p>Target evidence truncated</p>}
+        <textarea aria-label="Comment" aria-describedby="comment-limit" aria-invalid={excess > 0} value={body} readOnly={!!attempt || pending} onChange={e => setBody(e.target.value)} />
+        <small id="comment-limit">{excess > 0
+          ? `Remove ${excess} more character${excess === 1 ? '' : 's'} to post.`
+          : '8,192 characters maximum.'}</small>
+        <button className="primary" disabled={pending || (!attempt && (!validPick || !body.trim() || excess > 0))} onClick={submit}>
+          {attempt ? 'Retry comment' : 'Post comment'}</button>
+      </section>}
+      {notice && <p role="alert">{notice}</p>}
+      {!review?.threads.length && !pick && !body && <p>No threads yet.</p>}
+      {review?.threads.map(thread => {
+        const reference = review.review + '/' + thread.thread
+        return <article key={thread.thread}><h2>{targetName(thread.original_target)}</h2>
+          <span>{thread.lifecycle === 'open' ? 'Open' : 'Resolved'}</span>
+          <blockquote>{thread.body}</blockquote>
+          <details><summary>Original target</summary><p>Revision {thread.original_revision}</p><p>{thread.original_target.before} <b>{thread.original_target.quote}</b> {thread.original_target.after}</p>
+            {thread.original_target.incomplete && <span>Target evidence incomplete</span>}
+            {thread.original_target.truncated && <span>Target evidence truncated</span>}</details>
+          <details><summary>Current attachment</summary><p>{targetName(thread.current_target)}</p>
+            <p>Revision {thread.current_revision}</p></details>
+          <code data-testid="reference">{reference}</code>
+          <button onClick={() => navigator.clipboard.writeText(reference).catch(() => setNotice('Select the reference to copy it.'))}>Copy reference</button>
+          <button onClick={() => reveal(thread)}>Reveal</button>
+          <button disabled={!authority || pending || !!attempt || closed || status !== 'Ready'} onClick={() => {
+            setReplacing(thread.thread); setPick(null); setNotice(''); mode(true)
+          }}>Replace attachment</button>
+          <button disabled={!authority || pending} onClick={() => lifecycle(thread)}>{thread.lifecycle === 'open' ? 'Resolve' : 'Reopen'}</button>
+          {selected === thread.thread && <p aria-live="polite" className={attachment === 'Attached' ? 'attached' : 'warning'}>
+            {attachment || 'Target unavailable'}</p>}
+        </article>
+      })}
+    </aside>}
   </main>
 }
 

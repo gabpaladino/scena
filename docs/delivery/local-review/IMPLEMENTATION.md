@@ -359,7 +359,91 @@ cargo build --locked
 python3 -u tests/browser_smoke.py
 ```
 
+### Phase 05. Linen and automated checkpoint B
+
+Linen keeps the review tools below the preview. The panel sits beside the artifact on desktop and
+below it at 768 CSS px or less. The shell reserves room for wrapped controls and device safe areas.
+Opening Threads resizes the existing frame. The bridge updates the outlines and keeps a visible pick
+or revealed target in view during the resize.
+
+All nine commands exited 0 from the repository root on Linux with loopback access.
+Cargo passed three unit tests and 15 integration tests.
+The suite used Python 3.14.7, headless `/usr/bin/chromium` and ChromeDriver 152.0.7977.82, Node
+26.8.1, npm 11.19.0, and Cargo and rustc 1.98.1.
+
+```sh
+npm --prefix web ci
+npm --prefix web run typecheck
+npm --prefix web run build
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+node tests/bridge.mjs
+cargo build --locked
+python3 -u tests/browser_smoke.py
+```
+
+The browser opened the launcher printed by the P5 binary at `target/debug/scena`. The default
+suite copies its fixtures into a temporary directory and uses an isolated owner profile.
+
+| Fixture | Chromium result |
+| --- | --- |
+| [Light document](../../../skills/scena/assets/document/index.html) and [dark simulator](../../../skills/scena/assets/interactive/index.html) | Both kept their colors and fonts. At 1280 × 800 and 390 × 844 the shell fit horizontally and showed both outline strokes. Enter confirmed the pick. The panel left room for the outline and provided scroll access to the composer. Tab reached the review and panel controls. Escape focused Browse, and closing the panel focused Threads. |
+| Same starters with page zoom and reduced motion | Chromium's Appearance settings set Page zoom to 200% at 1280 × 800. The suite checked a 640 × 400 CSS viewport, device pixel ratio 2, and visual viewport scale 1. The panel, draft, and review controls remained reachable. The suite also reduced the 390 × 844 viewport to 390 × 440 while the editor retained focus. The reveal path used instant scrolling under the reduced-motion preference. |
+| [Unmarked rollout checks](../../../tests/fixtures/unmarked.html) | At 390 × 844, a tap picked a target. Scrolling and canceling a tap kept the pick. A native drag across inline nodes produced separate line outlines and the saved quote. The attached range stayed visible after closing and reopening Threads. |
+| [Cutover](../../../poc/proposal.html), [P4 Cutover fixture](../../../tests/fixtures/cutover.html), and the P4 generated cases | A source replacement kept the draft, disabled posting with the stale pick, and let a fresh pick post once. Retrying an unconfirmed write kept one thread. Reveal covered Attached, Target hidden, Needs review, and Target removed while retaining the original evidence. |
+| Generated `long-resource.html` | A startup fetch produced a 180-character resource name. It wrapped at 390 × 844. Reload made a new preview request, Close removed the frame, and Reload opened it again. |
+
+#### Prepared artifacts
+
+The bundle check exited 0 at 390 × 844 with the same P5 binary and a private,
+disposable `SCENA_PROFILE`. The harness copied the three HTML files, ran each open command from the
+copy directory, opened the printed launcher, and stopped the owner at the end.
+
+```sh
+python3 -u tests/browser_smoke.py --qa-bundle "$HOME/.local/state/scena/yokai/preview-kit"
+```
+
+| Source basename | Command in the copy directory | Observed action and comment target |
+| --- | --- | --- |
+| `northstar-decision.html` | `scena open --no-browser ./northstar-decision.html` | **Review the open decision** jumped to the rollback section. We selected **Open decision** under `rollback-owner` and posted the owner question. |
+| `northstar-rollout.html` | `scena open --no-browser ./northstar-rollout.html` | **Degraded** disabled Advance and changed p95 latency to 310 ms. We selected **Health gates** under `health-gates`. Degraded and 310 ms stayed active after posting and Reveal. |
+| `tidal-lab.html` | `scena open --no-browser ./tidal-lab.html` | **High tide** moved the plot marker and changed the level from 0.4 m to 2.8 m. We picked the unmarked High tide control and posted the datum question. Reveal kept the plot and water level in the high-tide state. |
+
+The prepared files kept their authored styles. The bridge returned incomplete evidence for these
+picks. We supplied the visible target names in **Reviewer label** and verified that Reveal showed
+**Needs review** in all three cases. An authenticated Codex CLI session created Tidal Lab with the
+installed P2 Scena skill. The table records the later review of that file with the P5 binary.
+
+#### Physical iOS Safari checklist for P6
+
+Use the P6 operator's private device connection. Follow the [Linux install guide](../../../INSTALL.md)
+to install Scena and the skill in a clean QA project. Keep the same private `SCENA_PROFILE`
+for manual launches and the agent. Use the [installed Scena skill workflow](../../../skills/scena/SKILL.md)
+to generate a fresh, self-contained HTML artifact. Ask for a simple interactive control and a
+passage with nested inline text. Open the review the skill returns.
+
+1. Open a copy of the dark rollout simulator and select **Degraded** in Browse. Check the disabled
+   Advance button and the 310 ms latency. Enter Inspect and tap **Health gates**. Use Child to
+   pick the heading, then Parent to return to its section. Scroll the artifact and check that the
+   pick stays put. Write a comment about the health gates and select **Post comment** while
+   Degraded is active.
+2. Open a copy of [`tests/fixtures/unmarked.html`](../../../tests/fixtures/unmarked.html) if the
+   generated page cannot capture a quote. In **Pick text**, select the wrapped passage around
+   “replacement service before moving traffic.” Move both native Safari selection handles across
+   the inline boundary. Use **Comment on selection** and compare the quote with the separate
+   line outlines.
+3. Open and collapse Threads in portrait and landscape. Check that the toolbar clears the safe
+   areas and that the bottom panel leaves part of the artifact visible. Reopen it and focus the
+   composer. With the software keyboard up, type a draft and scroll to the final action. Dismiss
+   the keyboard and check that the draft remains.
+4. Tap Browse to leave Inspect. Reveal the simulator thread and verify that Degraded still shows
+   310 ms with Advance disabled. If Reveal reports **Needs review**, check the original label in
+   the thread. Return to the fresh artifact and post and reveal a comment there.
+5. Record the device, iOS and Safari versions, orientation, fixture used for the quote, observed
+   results, and tester approval in the checkpoint B evidence.
+
 ## Follow-up work
 
-Checkpoint B still requires responsive layout checks and a physical iOS Safari walkthrough with tester sign-off.
+Checkpoint B still requires the physical iOS Safari walkthrough and tester sign-off.
 Public distribution and collaboration follow the local delivery.
