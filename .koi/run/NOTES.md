@@ -26,3 +26,8 @@ _(empty at begin)_
 
 - Checkpoint A passed with two fresh authenticated Codex CLI conversations, the installed Linux archive, and local Playwright. Codex and Chromium needed shared host loopback with a disposable writable QA environment. See the implementation record for commands and evidence.
 - P4 carries a capture regression. A generated proposal with `body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem; }` showed incomplete evidence on the visible Cutover button. Changing only the font to `16px system-ui` captured the label. Cover the original font in Chromium and retain the incomplete-evidence fallback for presentation the bridge cannot verify.
+
+## P5 fixture preparation
+
+- The orchestrator prepared the three disposable fixtures under `~/.local/state/scena/yokai/preview-kit/` before P5. `README.md` has open commands, Browse actions, and comment targets. Reuse the brief, rollout simulator, and `tidal-lab.html` during P5 QA.
+- An authenticated Codex CLI session used the installed P2 skill and passed `scena open tidal-lab.html --no-browser`. The private transcript lives under the directory named by `~/.local/state/scena/yokai/qa-generated-current`. The fixture has no authored anchors. Chromium 152 verified the SVG, nested range text, and tap from Low tide (0.4 m) to High tide (2.8 m) offline at 390 × 844. Verify the review shell with the P5 binary before checkpoint B.

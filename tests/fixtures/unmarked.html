@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rollout checks</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem }
+  #passage { width: 13rem }
+  #stack { position: relative; width: 12rem; height: 3rem }
+  #front { position: absolute; left: 3rem; top: 0 }
+  #back { width: 6rem }
+  #map { width: 48px; height: 48px }
+  canvas { width: 48px; height: 40px }
+  #tail { height: 110vh }
+</style>
+<section id="controls"><button id="launch"><span>Run checks</span></button></section>
+<div><select id="policy"><option>Safe</option><option>Fast</option></select></div>
+<p id="passage">Verify the <span>replacement service</span> before moving traffic.</p>
+<div id="stack"><button id="back">Back</button><button id="front">Front</button></div>
+<svg id="map" viewBox="0 0 48 48"><circle id="region" cx="24" cy="24" r="20"/></svg>
+<canvas id="chart" width="48" height="40"></canvas>
+<p id="fallback">Manual review</p>
+<div id="tail"></div>
+<script>
+  window.actions = 0
+  window.changes = 0
+  document.querySelector('#launch').addEventListener('click', () => window.actions++)
+  for (const event of ['input', 'change'])
+    document.querySelector('#policy').addEventListener(event, () => window.changes++)
+</script>

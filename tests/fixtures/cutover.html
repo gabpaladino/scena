@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dispatch service migration proposal</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem; }
+    button[aria-pressed="true"] { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Dispatch service migration proposal</h1>
+    <p>Move webhook delivery to the new Dispatch service while preserving queued deliveries and their retry schedules.</p>
+
+    <p>
+      <button type="button" aria-pressed="true" aria-controls="replicate">Replicate</button>
+      <button type="button" id="cutover-button" data-scena-anchor aria-pressed="false" aria-controls="cutover">Cutover</button>
+    </p>
+
+    <section id="replicate">
+      <h2>Replicate delivery state</h2>
+      <p>Copy queued deliveries, retry schedules, and delivery IDs into the replacement service. Replay updates from the snapshot checkpoint while the current service continues sending webhooks.</p>
+      <p>Compare delivery records and retry timestamps between the two services. Keep outbound sending disabled on the replacement during replication.</p>
+    </section>
+
+    <section id="cutover" hidden>
+      <h2>Transfer delivery ownership</h2>
+      <p>Pause intake and let in-flight attempts finish. Apply the remaining updates, transfer delivery ownership, then resume intake and sending on the replacement.</p>
+      <p>If rollback is needed, pause the replacement and sync its new delivery outcomes and retry schedules back before the previous service resumes sending.</p>
+    </section>
+  </main>
+  <script>
+    const buttons = document.querySelectorAll('button[aria-controls]');
+
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        for (const control of buttons) {
+          const active = control === button;
+          control.setAttribute('aria-pressed', String(active));
+          document.getElementById(control.getAttribute('aria-controls')).hidden = !active;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

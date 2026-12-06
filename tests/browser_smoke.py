@@ -101,7 +101,7 @@ def check_reconnect(url, source, navigate, js, frame, top):
             top()
             wait_for(lambda: not stall_reload.is_set())
             wait_for(lambda: js("return window.beforeLoad.includes('Preview did not respond')"))
-            wait_for(lambda: js("return document.querySelector('[role=status]').textContent === 'Ready'"))
+            wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Ready'"))
             print("The in-frame reload timed out before load and reached Ready after delivery resumed.")
             disconnect.set()
             wait_for(lambda: js("return document.body.textContent.includes('Reconnecting to review')"))
@@ -619,6 +619,448 @@ def check_evidence(proposal, js, visit, pick, click, key, enter_text, button, fr
     print("Bounded visible evidence survived hidden, changed, duplicate and removed anchors.")
 
 
+def check_rendered_geometry(directory, js, visit, click, enter_text, button, frame, top, lookup):
+    for name, markup, expected, incomplete in [
+        ("roman", '<style>button{counter-increment:step}button::before{content:counter(step,upper-roman)}</style>'
+                  '<button id="target">Cutover</button>', "Cutover", True),
+        ("transformed", '<button id="target">Cutover<span style="display:inline-block;width:1px;overflow:hidden;'
+                        'transform:scale(.5)">private clipped text</span></button>', "Cutover", True),
+        ("nested", '<div id="outer" style="height:90px;overflow:auto"><div style="height:140px"></div>'
+                   '<div id="inner" style="height:56px;overflow:auto"><div style="height:140px"></div>'
+                   '<button id="target">Cutover</button></div></div>', "Cutover", False),
+    ]:
+        source = directory / ("unmarked-" + name + ".html")
+        source.write_text('<!doctype html><meta charset="utf-8"><p>Release plan</p>' + markup +
+                          '<p>Continue here</p><script>window.actions=0;'
+                          'document.querySelector("button").addEventListener("click",()=>actions++)</script>')
+        visit(source)
+        button("Inspect")
+        frame()
+        click("#target")
+        top()
+        enter_text("Verify " + name)
+        button("Post comment")
+        reference = wait_for(lambda: js("return document.querySelector('article code')?.textContent"))
+        original = lookup(reference)["original_target"]
+        assert original["kind"] == "element" and original["quote"] == expected, (name, original)
+        assert bool(original.get("incomplete")) == incomplete, (name, original)
+
+        def check_reveal(label, status):
+            button("Reveal", reference)
+            wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent") == label)
+            result = lookup(reference)
+            assert result["original_target"] == original and result["current_target_status"] == status, result
+            frame()
+            assert js("return window.actions") == 0
+            top()
+
+        if name == "nested":
+            button("Browse")
+            frame()
+            js("""window.scrollEvents=0;
+                  for (const port of [outer, inner])
+                    for (const type of ['scroll', 'scrollend'])
+                      port.addEventListener(type, () => window.scrollEvents++);
+                  outer.scrollTop=inner.scrollTop=0""")
+
+            def scroll_state():
+                return js("""return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                             resolve([outer.scrollTop, inner.scrollTop, window.scrollEvents, window.actions]))))""")
+
+            before = scroll_state()
+            assert before[:2] == [0, 0] and before[2] > 0
+            top()
+            assert lookup(reference)["current_target_status"] == "hidden"
+            frame()
+            assert scroll_state() == before
+            top()
+            check_reveal("Attached", "attached")
+            frame()
+            after = scroll_state()
+            assert after[0] > 0 and after[1] > 0 and after[2:] == before[2:]
+            js("target.textContent='Changed';outer.scrollTop=inner.scrollTop=0")
+            before = scroll_state()
+            assert before[:2] == [0, 0] and before[2] > after[2]
+            top()
+            button("Reveal", reference)
+            wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent") == "Needs review")
+            frame()
+            assert scroll_state() == before
+            top()
+        else:
+            check_reveal("Needs review", "ambiguous")
+    print("Unmarked upper-Roman and transformed paint preserved verified text. Nested reveal left scroll untouched on conflict.")
+
+
+def check_unmarked_input(source, js, visit, click, key, enter_text, button, frame, top, lookup, cdp):
+    shutil.copyfile(ROOT / "tests/fixtures/unmarked.html", source)
+    visit(source)
+    wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Ready'"))
+    frame()
+    assert js("return !document.querySelector('[data-scena-anchor]')")
+    click("#launch span")
+    assert js("return window.actions") == 1
+    top()
+
+    def assert_outline(selector):
+        frame()
+        wait_for(lambda: outlined(js, selector, frame, top))
+        top()
+
+    button("Inspect")
+    key("\ue007")
+    assert_outline("#launch")
+    key("\ue00c")
+    wait_for(lambda: js("return document.activeElement.textContent === 'Browse'"))
+    button("Inspect")
+    frame()
+    click("#launch span")
+    top()
+    assert_outline("#launch")
+    enter_text("Confirm this passage.")
+    button("Parent")
+    assert_outline("#controls")
+    button("Child")
+    assert_outline("#launch")
+
+    frame()
+    click("#front")
+    top()
+    assert_outline("#front")
+    button("Overlap")
+    assert_outline("#back")
+    frame()
+    click("#region")
+    top()
+    assert_outline("#region")
+    frame()
+    click("#chart")
+    top()
+    assert_outline("#chart")
+
+    def viewport_point(selector):
+        left, upper = js("const r=document.querySelector('iframe').getBoundingClientRect(); return [r.left,r.top]")
+        frame()
+        x, y = js("""const r=document.querySelector(arguments[0]).getBoundingClientRect()
+                  return [r.x + r.width / 2, r.y + r.height / 2]""", selector)
+        top()
+        return {"x": left + x, "y": upper + y}
+
+    frame()
+    js("scrollTo(0,0)")
+    top()
+    point = viewport_point("#launch")
+    cdp("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    cdp("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
+    assert_outline("#chart")
+    cdp("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    cdp("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    assert_outline("#launch")
+    point = viewport_point("#stack")
+    cdp("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    cdp("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{**point, "y": point["y"] - 70}]})
+    cdp("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    frame()
+    wait_for(lambda: js("return scrollY > 0"))
+    # Let the native fling finish before locating the next mouse gesture.
+    js("""return new Promise(resolve => {
+        let last, stable = 0
+        function tick() {
+          stable = last === scrollY ? stable + 1 : 0
+          last = scrollY
+          if (stable === 4) resolve(true)
+          else requestAnimationFrame(tick)
+        }
+        tick()
+    })""")
+    js("scrollTo(0,0)")
+    assert js("return window.actions") == 1
+    top()
+    assert_outline("#launch")
+
+    button("Pick text")
+    frame()
+    js("document.querySelector('#launch').focus({preventScroll:true})")
+    key("\ue004")
+    assert js("return document.activeElement.id") == "policy"
+    key("\ue015")
+    assert js("return [document.querySelector('#policy').value, window.changes]") == ["Safe", 0]
+    js("document.querySelector('#passage').scrollIntoView({block:'center'})")
+    endpoints = js("""const p = document.querySelector('#passage'), range = document.createRange()
+        const first = p.querySelector('span').firstChild, last = p.lastChild
+        range.setStart(first,0); range.setEnd(first,1)
+        const start = range.getBoundingClientRect()
+        range.setStart(last,last.length-1); range.setEnd(last,last.length)
+        const end = range.getBoundingClientRect()
+        return [[start.left+0.1,start.y+start.height/2],[end.right-0.1,end.y+end.height/2]]""")
+    top()
+    left, upper = js("const r=document.querySelector('iframe').getBoundingClientRect(); return [r.x,r.y]")
+    start, end = ({"x": x + left, "y": y + upper} for x, y in endpoints)
+    cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", **start})
+    cdp("Input.dispatchMouseEvent", {"type": "mousePressed", "button": "left", "buttons": 1, "clickCount": 1, **start})
+    for step in range(1, 9):
+        point = {axis: start[axis] + (end[axis] - start[axis]) * step / 8 for axis in ("x", "y")}
+        cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "button": "left", "buttons": 1, **point})
+    cdp("Input.dispatchMouseEvent", {"type": "mouseReleased", "button": "left", "clickCount": 1, **end})
+    button("Comment on selection")
+    quote = "replacement service before moving traffic."
+    wait_for(lambda: js("return document.querySelector('section details b')?.textContent") == quote)
+    assert js("return new Set([...document.querySelectorAll('[data-scena-outline]')].map(el => el.style.top)).size") >= 2
+    assert js("return document.querySelector('textarea').value") == "Confirm this passage."
+    button("Post comment")
+    wait_for(lambda: js("return !!document.querySelector('article')"))
+    saved = js("return fetch('/api' + location.pathname).then(r => r.json())")
+    assert saved["threads"][0]["original_target"]["quote"] == quote
+    reference = js("return document.querySelector('article code').textContent")
+    button("Browse")
+
+    def assert_status(status, cli_status):
+        button("Reveal")
+        wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent") == status)
+        result = lookup(reference)
+        assert result["current_target_status"] == cli_status, result["current_target_status"]
+        assert result["original_target"]["quote"] == quote
+        assert js("return !!document.querySelector('[data-scena-outline]')") == (status == "Attached")
+
+    assert_status("Attached", "attached")
+    frame()
+    js("passage.after(passage.cloneNode(true))")
+    top()
+    assert_status("Needs review", "ambiguous")
+    frame()
+    js("const el=document.querySelector('#passage'); el.nextElementSibling.remove(); el.lastChild.data=' after the handoff.'")
+    top()
+    assert_status("Needs review", "ambiguous")
+    frame()
+    assert js("return window.actions") == 1
+    top()
+    print("Unmarked controls, SVG, canvas, refinement, keyboard, touch, and native multiline text drag passed.")
+
+
+def check_reveal_evidence(directory, visit, js, click, button, enter_text, frame, top, lookup):
+    def open_fixture(name, html):
+        source = directory / (name + ".html")
+        source.write_text('<!doctype html><meta charset="utf-8">' + html)
+        visit(source)
+
+    def post(body):
+        enter_text(body)
+        button("Post comment")
+        return wait_for(lambda: js("return document.querySelector('article code')?.textContent"))
+
+    def reveal(reference, label, status):
+        button("Reveal", reference)
+        wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent") == label)
+        if status:
+            assert lookup(reference)["current_target_status"] == status
+        assert js("return !!document.querySelector('[data-scena-outline]')") == (label == "Attached")
+
+    def select_text(selector):
+        button("Pick text")
+        frame()
+        js("""const range = document.createRange();
+              range.selectNodeContents(document.querySelector(arguments[0]));
+              getSelection().removeAllRanges();
+              getSelection().addRange(range)""", selector)
+        top()
+        button("Comment on selection")
+
+    open_fixture("edit-row", '<div id="row"><p>Order 284</p><button>Edit</button><p>Order details</p></div>')
+    button("Inspect")
+    frame()
+    click("#row button")
+    top()
+    reference = post("Review this order.")
+    original = lookup(reference)["original_target"]
+    assert [original["before"], original["quote"], original["after"]] == ["Order 284", "Edit", "Order details"]
+    frame()
+    js("""document.querySelector('#row').outerHTML =
+          '<div id="row"><p>Order 713</p><button>Edit</button><p>Order details</p></div>'""")
+    top()
+    assert lookup(reference)["current_target_status"] == "ambiguous"
+    reveal(reference, "Needs review", "ambiguous")
+
+    open_fixture("form-evidence", '<section id="account"><p>Account settings</p>'
+                 '<div><input value="private input" aria-label="Account"></div>'
+                 '<div><select aria-label="Access"><option>private choice</option></select></div>'
+                 '<div><textarea aria-label="Notes">private notes</textarea></div></section>')
+    button("Inspect")
+    frame()
+    click("#account p")
+    top()
+    button("Parent")
+    reference = post("Review these settings.")
+    original = lookup(reference)["original_target"]
+    assert original["tag"] == "section" and original["quote"] == "Account settings", original
+    assert original["incomplete"] and "private" not in str(original), original
+
+    open_fixture("full-passage", '<section id="original"><h2>Primary service</h2>'
+                 '<p id="selected">Review the rollout steps.</p></section>'
+                 '<section id="other"><h2>Standby service</h2></section>')
+    select_text("#selected")
+    reference = post("Review the primary service.")
+    original = lookup(reference)["original_target"]
+    assert original["before"] == original["after"] == ""
+    assert original["context"] == {"before": "Primary service", "after": ""}, original
+    reveal(reference, "Attached", "attached")
+    frame()
+    js("document.querySelector('#original').prepend(document.createElement('div'))")
+    top()
+    reveal(reference, "Attached", "attached")
+    frame()
+    js("const p = document.querySelector('#selected'); document.querySelector('#other').append(p.cloneNode(true)); p.remove()")
+    top()
+    assert lookup(reference)["current_target_status"] == "ambiguous"
+    reveal(reference, "Needs review", "ambiguous")
+
+    open_fixture("scroll-passage", '<div id="port" style="height:56px;overflow:auto"><div id="container">'
+                 '<div style="height:160px"></div><span id="words">Verify the backup.</span>'
+                 '<div style="height:160px"></div></div></div><script>window.scrollEvents = 0;'
+                 'for (const event of ["scroll", "scrollend"]) '
+                 'document.querySelector("#port").addEventListener(event, () => window.scrollEvents++)</script>')
+    wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Ready'"))
+    frame()
+    js("document.querySelector('#port').scrollTop = 155")
+    top()
+    select_text("#words")
+    reference = post("Review the backup.")
+    button("Browse")
+
+    def settled_scroll():
+        return js("""return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                     resolve([document.querySelector('#port').scrollTop, window.scrollEvents]))))""")
+
+    frame()
+    js("document.querySelector('#port').scrollTop = 0")
+    before = settled_scroll()
+    bounds = js("""const port = document.querySelector('#port').getBoundingClientRect();
+                  const container = document.querySelector('#container').getBoundingClientRect();
+                  const words = document.querySelector('#words').getBoundingClientRect();
+                  return container.top < port.bottom && words.top > port.bottom""")
+    assert before[0] == 0 and bounds
+    top()
+    result = lookup(reference)
+    assert result["current_target_status"] == "hidden", result
+    frame()
+    assert settled_scroll() == before
+    top()
+    reveal(reference, "Attached", "attached")
+    frame()
+    after = settled_scroll()
+    assert after[0] > 0 and after[1] == before[1], (before, after)
+    assert js("""const port = document.querySelector('#port').getBoundingClientRect();
+                 const words = document.querySelector('#words').getBoundingClientRect();
+                 return words.top >= port.top && words.bottom <= port.bottom""")
+    js("document.querySelector('#words').textContent = 'Verify the mirror.'; document.querySelector('#port').scrollTop = 0")
+    before = settled_scroll()
+    top()
+    reveal(reference, "Needs review", "ambiguous")
+    frame()
+    assert settled_scroll() == before and before[0] == 0
+    top()
+    print("Row and passage context rejected wrong targets. Form values stayed private. Range Reveal preserved authored scroll handlers.")
+
+
+def check_confirmed_attachment(directory, visit, js, click, button, enter_text, frame, top, ready, lookup, scena):
+    source = directory / "cutover-regression.html"
+    shutil.copyfile(ROOT / "tests/fixtures/cutover.html", source)
+    visit(source)
+    button("Inspect")
+
+    def choose(selector):
+        frame()
+        click(selector)
+        top()
+
+    choose("#cutover-button")
+    wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'Cutover'"))
+    enter_text("Review the traffic switch.")
+    button("Post comment")
+    reference = wait_for(lambda: js("return document.querySelector('article code')?.textContent"))
+    original = lookup(reference)
+    assert original["original_target"]["quote"] == "Cutover"
+
+    def resolution(status, display):
+        button("Reveal", reference)
+        wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === arguments[0]", display))
+        assert lookup(reference)["current_target_status"] == status, display
+        assert js("return !!document.querySelector('[data-scena-outline]')") == (status == "attached")
+
+    resolution("attached", "Attached")
+    frame()
+    js("document.querySelector('#cutover-button').textContent='Different action'")
+    top()
+    resolution("ambiguous", "Needs review")
+    frame()
+    js("document.querySelector('#cutover-button').hidden=true")
+    top()
+    resolution("hidden", "Target hidden")
+    frame()
+    js("document.querySelector('#cutover-button').remove()")
+    top()
+    resolution("removed", "Target removed")
+
+    button("Replace attachment", reference)
+    choose("button")
+    button("Cancel replacement")
+    assert lookup(reference)["current_target"] == original["original_target"]
+
+    button("Replace attachment", reference)
+    choose("button")
+    old_frame = js("return document.querySelector('iframe').src")
+    fresh = source.with_suffix(".new")
+    fresh.write_text(source.read_text() + "<!-- accepted save -->")
+    fresh.replace(source)
+    wait_for(lambda: ready() and js("return document.querySelector('iframe').src !== arguments[0]", old_frame))
+    assert js("return document.querySelector('[aria-label=\"Replacement attachment\"] p').textContent") == "Pick a target in the current preview."
+    choose("button[aria-controls=replicate]")
+    button("Confirm replacement")
+    wait_for(lambda: js("return !document.querySelector('[aria-label=\"Replacement attachment\"]')"))
+    resolution("attached", "Attached")
+    persisted = lookup(reference)
+    assert persisted["current_target"]["quote"] == "Replicate"
+    assert persisted["current_target"]["kind"] == "element"
+    assert persisted["original_revision"] != persisted["attachment_revision"]
+    assert persisted["original_target"] == original["original_target"]
+    frame()
+    assert js("return document.querySelector('[aria-pressed=true]').textContent") == "Replicate"
+    top()
+    scena("stop")
+    visit(source)
+    wait_for(ready)
+    button("Threads")
+    resolution("attached", "Attached")
+    restored = lookup(reference)
+    for field in ("original_target", "original_revision", "current_target", "attachment_revision"):
+        assert restored[field] == persisted[field], field
+
+    source = directory / "moved-controls.html"
+    shutil.copyfile(ROOT / "tests/fixtures/unmarked.html", source)
+    visit(source)
+    wait_for(ready)
+    # Move the second layered control into normal flow so its full label is visible.
+    frame()
+    js("document.querySelector('#front').style.position='static'")
+    top()
+    button("Inspect")
+    choose("#launch")
+    enter_text("Keep this control.")
+    button("Post comment")
+    reference = wait_for(lambda: js("return document.querySelector('article code')?.textContent"))
+    resolution("attached", "Attached")
+    for update, status, display in [
+        ("const wrap=document.createElement('div'); launch.before(wrap); wrap.append(launch)", "attached", "Attached"),
+        ("launch.after(launch.cloneNode(true))", "ambiguous", "Needs review"),
+        ("document.querySelectorAll('#launch').forEach(el=>el.remove())", "removed", "Target removed"),
+    ]:
+        frame()
+        js(update)
+        assert js("return window.actions") == 0
+        top()
+        resolution(status, display)
+    print("Cutover font, live target changes, unmarked move, canceled and stale replacements, and restart passed.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", nargs=3, type=Path, metavar=("BINARY", "SKILL_DIR", "PROPOSAL"),
@@ -1067,6 +1509,12 @@ def main():
                 assert lookup()["lifecycle"] == "open"
                 print("CLI reconciliation updated the live shell. Launcher recovery restored Browse and owner writes after source loss.")
                 check_evidence(proposal, js, visit, pick, click, key, enter_text, button, frame, top, wait_for, lookup)
+                check_rendered_geometry(Path(temp), js, visit, click, enter_text, button, frame, top, lookup)
+                check_unmarked_input(Path(temp) / "unmarked-input.html", js, visit, click, key, enter_text,
+                                     button, frame, top, lookup, lambda cmd, params: call(prefix + "/goog/cdp/execute",
+                                                                                 {"cmd": cmd, "params": params}))
+                check_reveal_evidence(Path(temp), visit, js, click, button, enter_text, frame, top, lookup)
+                check_confirmed_attachment(Path(temp), visit, js, click, button, enter_text, frame, top, ready, lookup, scena)
                 boxless = Path(temp) / "boxless-navigation.html"
                 boxless.write_text('<button id="start" data-scena-anchor>Start</button>'
                                    '<div style="height:140vh"></div><div id="port" style="overflow:auto;height:50px">'

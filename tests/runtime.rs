@@ -856,6 +856,38 @@ fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
     use sha2::{Digest, Sha256};
     let digest = format!("{:x}", Sha256::digest(final_html.as_bytes()));
     let updated = wait_snapshot(&host, &path, |s| s["revision"] == digest);
+    let replacement = json!({"kind":"range","tag":"li","path":[1,2],"label":"Verify","quote":"Verify","before":"Cut over","after":"","truncated":false});
+    let confirmation = json!({"revision":digest,"target":replacement});
+    let stale = json!({"revision":first["revision"],"target":replacement});
+    denied(post(&action("attach"), &other_headers, &confirmation).0);
+    assert!(
+        post(
+            &format!("/api{other}/threads/{thread}/attach"),
+            &other_headers,
+            &confirmation
+        )
+        .0
+        .starts_with("HTTP/1.1 404")
+    );
+    assert!(
+        post(&action("attach"), &headers, &stale)
+            .0
+            .starts_with("HTTP/1.1 409")
+    );
+    let version = updated["version"].as_i64().unwrap();
+    assert_eq!(snapshot(&host, &path)["version"], version);
+    assert!(
+        post(&action("attach"), &headers, &confirmation)
+            .0
+            .starts_with("HTTP/1.1 2")
+    );
+    let updated = snapshot(&host, &path);
+    assert_eq!(updated["version"], version + 1);
+    let confirmed = &updated["threads"][0];
+    assert_eq!(confirmed["original_target"], target);
+    assert_eq!(confirmed["original_revision"], first["revision"]);
+    assert_eq!(confirmed["current_target"], replacement);
+    assert_eq!(confirmed["current_revision"], digest);
     replace(&source, &final_html);
     let replay = post(&threads, &headers, &submission);
     assert!(replay.0.starts_with("HTTP/1.1 2"));
@@ -914,6 +946,9 @@ fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
     assert_eq!(lookup["thread"], thread);
     assert_eq!(lookup["lifecycle"], "open");
     assert_eq!(lookup["original_target"], target);
+    assert_eq!(lookup["original_revision"], first["revision"]);
+    assert_eq!(lookup["current_target"], replacement);
+    assert_eq!(lookup["attachment_revision"], digest);
     let (host, retained) = url(p.open(&alias));
     assert_eq!(retained, path);
     let restored = snapshot(&host, &path);

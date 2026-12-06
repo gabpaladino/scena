@@ -90,8 +90,53 @@ pub struct Review {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Target {
-    pub anchor: String,
+#[serde(untagged)]
+pub enum Target {
+    Authored {
+        anchor: String,
+        #[serde(flatten)]
+        evidence: Evidence,
+    },
+    Rendered {
+        kind: RenderedKind,
+        tag: String,
+        path: Vec<u16>,
+        #[serde(
+            default,
+            deserialize_with = "deserialize_range_context",
+            skip_serializing_if = "Option::is_none"
+        )]
+        context: Option<RangeContext>,
+        #[serde(flatten)]
+        evidence: Evidence,
+    },
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RenderedKind {
+    Element,
+    Range,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RangeContext {
+    before: String,
+    after: String,
+}
+
+fn deserialize_range_context<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<RangeContext>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    RangeContext::deserialize(deserializer).map(Some)
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Evidence {
     pub label: String,
     pub quote: String,
     pub before: String,
@@ -99,6 +144,59 @@ pub struct Target {
     pub truncated: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub incomplete: bool,
+}
+
+impl Target {
+    fn validate(&self) -> Result<()> {
+        let evidence = match self {
+            Self::Authored { anchor, evidence }
+                if !anchor.is_empty() && anchor.chars().count() <= 256 =>
+            {
+                evidence
+            }
+            Self::Rendered {
+                kind,
+                tag,
+                path,
+                context,
+                evidence,
+            } if (1..=64).contains(&tag.len())
+                && tag.as_bytes()[0].is_ascii_alphabetic()
+                && tag.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                && (1..=32).contains(&path.len())
+                && !path.contains(&0)
+                && (*kind != RenderedKind::Range || !evidence.quote.trim().is_empty())
+                && context.as_ref().is_none_or(|context| {
+                    *kind == RenderedKind::Range
+                        && (!context.before.is_empty() || !context.after.is_empty())
+                        && context.before.chars().count() <= 256
+                        && context.after.chars().count() <= 256
+                }) =>
+            {
+                evidence
+            }
+            _ => return Err(StoreError::Invalid),
+        };
+        if evidence.label.chars().count() > 256
+            || evidence.quote.chars().count() > 2000
+            || evidence.before.chars().count() > 256
+            || evidence.after.chars().count() > 256
+        {
+            return Err(StoreError::Invalid);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attachment {
+    pub revision: String,
+    pub target: Target,
+}
+
+fn valid_revision(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
 #[derive(Deserialize)]
@@ -112,23 +210,15 @@ pub struct Attempt {
 
 impl Attempt {
     fn validate(&self) -> Result<()> {
-        let target = &self.target;
         if self.attempt.trim().is_empty()
             || self.attempt.len() > 128
-            || self.revision.len() != 64
-            || !self.revision.bytes().all(|c| c.is_ascii_hexdigit())
+            || !valid_revision(&self.revision)
             || self.body.trim().is_empty()
             || self.body.chars().count() > 8192
-            || target.anchor.is_empty()
-            || target.anchor.chars().count() > 256
-            || target.label.chars().count() > 256
-            || target.quote.chars().count() > 2000
-            || target.before.chars().count() > 256
-            || target.after.chars().count() > 256
         {
             return Err(StoreError::Invalid);
         }
-        Ok(())
+        self.target.validate()
     }
 }
 
@@ -138,17 +228,31 @@ pub struct Thread {
     pub lifecycle: String,
     pub revision: String,
     pub original_target: Target,
+    pub original_revision: String,
+    pub current_target: Target,
+    pub current_revision: String,
     pub body: String,
     pub created_at: String,
     pub updated_at: String,
 }
 
 fn thread_from(row: &SqliteRow) -> Result<Thread> {
+    let original: Target = serde_json::from_str(row.try_get("target")?)?;
+    let revision: String = row.try_get("revision")?;
+    let replacement: Option<&str> = row.try_get("attachment_target")?;
     Ok(Thread {
         thread: row.try_get("thread")?,
         lifecycle: row.try_get("lifecycle")?,
-        revision: row.try_get("revision")?,
-        original_target: serde_json::from_str(row.try_get("target")?)?,
+        original_revision: revision.clone(),
+        current_revision: row
+            .try_get::<Option<String>, _>("attachment_revision")?
+            .unwrap_or_else(|| revision.clone()),
+        revision,
+        current_target: match replacement {
+            Some(json) => serde_json::from_str(json)?,
+            None => original.clone(),
+        },
+        original_target: original,
         body: row.try_get("body")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
@@ -216,6 +320,18 @@ impl Store {
             .await?;
         let mut tx = pool.begin().await?;
         sqlx::raw_sql(SCHEMA).execute(&mut *tx).await?;
+        // Pre-Inspect databases keep their original attempt payload untouched.
+        let upgraded: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('threads') WHERE name='attachment_revision')"
+        ).fetch_one(&mut *tx).await?;
+        if !upgraded {
+            sqlx::raw_sql(
+                "ALTER TABLE threads ADD COLUMN attachment_target TEXT;
+                           ALTER TABLE threads ADD COLUMN attachment_revision TEXT;",
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
         Ok(Self(pool))
     }
@@ -332,6 +448,40 @@ impl Store {
         Ok(thread)
     }
 
+    pub async fn attach(&self, review: &str, id: &str, input: Attachment) -> Result<Thread> {
+        input.target.validate()?;
+        if !valid_revision(&input.revision) {
+            return Err(StoreError::Invalid);
+        }
+        let mut tx = self.0.begin().await?;
+        let revision: String = sqlx::query_scalar(
+            "SELECT r.revision FROM registrations r JOIN threads t USING (review)
+             WHERE r.review=? AND t.thread=?",
+        )
+        .bind(review)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if revision != input.revision {
+            return Err(StoreError::Stale);
+        }
+        let row = sqlx::query(
+            "UPDATE threads SET attachment_target=?,attachment_revision=?,
+             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE review=? AND thread=? RETURNING *",
+        )
+        .bind(serde_json::to_string(&input.target)?)
+        .bind(revision)
+        .bind(review)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let thread = thread_from(&row)?;
+        bump_version(&mut tx, review).await?;
+        tx.commit().await?;
+        Ok(thread)
+    }
+
     pub async fn lifecycle(&self, review: &str, id: &str, state: &str) -> Result<Thread> {
         if !matches!(state, "open" | "resolved") {
             return Err(StoreError::Invalid);
@@ -362,7 +512,7 @@ impl Store {
 
     pub async fn lookup(&self, review: &str, id: &str) -> Result<Value> {
         let row = sqlx::query(
-            "SELECT t.*,r.path,r.source_status,r.revision AS current_revision
+            "SELECT t.*,r.path,r.source_status,r.version AS review_version,r.revision AS current_revision
             FROM threads t JOIN registrations r USING (review) WHERE t.review=? AND thread=?",
         )
         .bind(review)
@@ -374,6 +524,8 @@ impl Store {
         Ok(json!({
             "schema_version":1,"review":review,"thread":id,"lifecycle":thread.lifecycle,
             "quoted_content":{"body":thread.body},"original_target":thread.original_target,
+            "original_revision":thread.original_revision,"attachment_revision":thread.current_revision,
+            "current_target":thread.current_target,"review_version":row.try_get::<i64,_>("review_version")?,
             "revision":thread.revision,"created_at":thread.created_at,"updated_at":thread.updated_at,
             "current_target_status":"unavailable","current_revision":row.try_get::<String,_>("current_revision")?,
             "source_status":row.try_get::<String,_>("source_status")?,
@@ -412,4 +564,102 @@ async fn snapshot_in(conn: &mut SqliteConnection, id: &str) -> Result<Review> {
         version: row.try_get("version")?,
         threads: rows.iter().map(thread_from).collect::<Result<_>>()?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounds_rendered_targets_and_rejects_mixed_shapes() {
+        fn valid(json: Value) -> bool {
+            serde_json::from_value::<Target>(json).is_ok_and(|target| target.validate().is_ok())
+        }
+        let element = json!({"kind":"element","tag":"rect","path":[1,65535],
+            "label":"🦀".repeat(256),"quote":"","before":"","after":"","truncated":false});
+        assert!(valid(element.clone()));
+        for (key, field) in [
+            ("kind", json!("unknown")),
+            ("kind", json!("range")),
+            ("anchor", json!("a")),
+            ("path", json!([])),
+            ("path", json!([65536])),
+            ("path", json!([0])),
+            ("path", json!(vec![1; 33])),
+            ("path", json!([1.5])),
+            ("tag", json!("a b")),
+            ("label", json!("🦀".repeat(257))),
+            ("quote", json!("a".repeat(2001))),
+            ("after", json!("a".repeat(257))),
+            ("before", json!("a".repeat(257))),
+            ("context", json!({"before":"Heading","after":""})),
+        ] {
+            let mut bad = element.clone();
+            bad[key] = field;
+            assert!(!valid(bad), "{key}");
+        }
+        let mut range = element;
+        range["kind"] = json!("range");
+        range["quote"] = json!("Release complete");
+        assert!(valid(range.clone()));
+        range["context"] = json!({"before":"Heading","after":""});
+        assert!(valid(range.clone()));
+        for context in [
+            json!(null),
+            json!({"before":"","after":""}),
+            json!({"before":"a".repeat(257),"after":""}),
+            json!({"before":"Heading","after":"","extra":true}),
+        ] {
+            range["context"] = context;
+            assert!(!valid(range.clone()));
+        }
+    }
+
+    #[tokio::test]
+    async fn migrate_anchor_only_database_and_replay_original_attempt() {
+        use sqlx::Connection;
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("private");
+        DirBuilder::new().mode(0o700).create(&directory).unwrap();
+        let path = directory.join("reviews.sqlite3");
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        drop(file);
+        let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
+            .await
+            .unwrap();
+        sqlx::raw_sql(SCHEMA).execute(&mut conn).await.unwrap();
+        let revision = "a".repeat(64);
+        sqlx::query(
+            "INSERT INTO registrations(artifact,review,path,revision) VALUES('a','r',X'2F',?)",
+        )
+        .bind(&revision)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        let target = json!({"anchor":"old","label":"Old","quote":"Old","before":"","after":"","truncated":false});
+        sqlx::query("INSERT INTO threads(review,thread,attempt,revision,target,body) VALUES('r','t','existing',?,?,'body')")
+            .bind(&revision).bind(target.to_string()).execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+        let store = Store::open_directory(&directory).await.unwrap();
+        let retried = store
+            .create(
+                "r",
+                serde_json::from_value(json!({"revision":revision,"target":target,
+            "body":"body","attempt":"existing"}))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(retried.thread, "t");
+        assert_eq!(
+            serde_json::to_value(retried.current_target).unwrap(),
+            target
+        );
+        assert_eq!(store.snapshot("r").await.unwrap().version, 1);
+    }
 }

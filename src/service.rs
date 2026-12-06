@@ -1,7 +1,7 @@
 use crate::{
     owner::{Owner, lock_file},
     sources::Sources,
-    store::{Attempt, Store},
+    store::{Attachment, Attempt, Store},
 };
 use anyhow::{Context, Result};
 use axum::{
@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 #[derive(Clone, Serialize)]
 struct ObservationRequest {
+    version: i64,
     review: String,
     thread: String,
     revision: String,
@@ -263,6 +264,24 @@ async fn create(
     }
 }
 
+async fn attach(
+    State(app): State<App>,
+    Path((id, thread)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(input): Json<Attachment>,
+) -> Response {
+    if !can_write(&app, &id, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    match app.store.attach(&id, &thread, input).await {
+        Ok(thread) => {
+            let _ = app.updates.send(id);
+            Json(thread).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
 async fn lifecycle(
     State(app): State<App>,
     Path((id, thread, action)): Path<(String, String, String)>,
@@ -301,11 +320,13 @@ async fn lookup(
         Err(e) => return e.into_response(),
     };
     let revision = value["current_revision"].as_str().unwrap().to_owned();
+    let version = value["review_version"].as_i64().unwrap();
     let request = Uuid::new_v4().to_string();
     let mut replies = app.observations.subscribe();
     if app
         .observe
         .send(ObservationRequest {
+            version,
             review: id.clone(),
             thread: thread.clone(),
             revision: revision.clone(),
@@ -329,7 +350,7 @@ async fn lookup(
                 Ok(v) => v,
                 Err(e) => return e.into_response(),
             };
-            if value["current_revision"] == revision {
+            if value["current_revision"] == revision && value["review_version"] == version {
                 value["current_target_status"] = serde_json::json!(status);
             }
         }
@@ -425,6 +446,7 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
         .route("/api/reviews/{id}/events", get(events))
         .route("/api/reviews/{id}/observations/{request}", post(observed))
         .route("/api/reviews/{id}/threads", post(create))
+        .route("/api/reviews/{id}/threads/{thread}/attach", post(attach))
         .route(
             "/api/reviews/{id}/threads/{thread}/{action}",
             post(lifecycle),

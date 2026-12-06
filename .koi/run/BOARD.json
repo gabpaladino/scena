@@ -44,8 +44,8 @@
     {
       "id": "P4",
       "title": "Extend Inspect to rendered elements and text ranges",
-      "status": "todo",
-      "description": "depends_on: P3.\n\nGoal: select a target on an ordinary artifact and recover a thread only when the evidence supports it.\n\nRead LR-03, LR-04, LR-07, ADRs 0003 and 0004, and the review interface and Linen contract. Add general element picking with parent, child, overlap, keyboard, and SVG coverage. Treat images, canvas, video, and nested frames as containing elements. Add native text selection across inline nodes and multi-line highlights. Persist bounded context, show truncation, and preserve original evidence. Distinguish moved, removed, hidden, and competing targets, and allow an explicitly confirmed current attachment. Keep draft text through replacement and require a fresh pick.\n\nAcceptance: extend and run Chromium on a second artifact with no authored anchors, nested markup, SVG, and a control whose visible context changes without a file save. Assert unique reattachment or the expected unresolved status for move, removal, hidden state, duplicate matches, reused IDs, and changed text. Cover manual reattachment, original evidence, active-control and scroll behavior, keyboard navigation, and a stale draft. Record commands and evidence. P5 expands the responsive shell checks.\n\nExercise authored and unmarked controls with generated list formats beyond decimal (for example upper Roman numerals), nested scroll, and transformed clipping. When the displayed evidence cannot be recovered safely, show Needs review and retain the original context. Keep measurement from changing artifact action state.",
+      "status": "done",
+      "description": "General Inspect and conservative attachment passed after one Yokai Build and a focused six-case repair. The full Chromium suite, bridge checks, and five sensors passed. Checkpoint B reserves device testing.",
       "yokai": {
         "model-tier": "high",
         "reason": "Selects DOM and text targets and matches them conservatively across revisions."

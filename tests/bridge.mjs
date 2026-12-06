@@ -36,3 +36,33 @@ for (const change of [{ document: 'previous' }, { box: [0, 0, -1, 2] }, { box: [
   { box: [0, 0, 1e9, 20] }, { box: [0] }, { hint: 'x'.repeat(49) }]) {
   assert.equal(receive({ ...highlight, ...change }), null)
 }
+
+const { anchor, ...context } = target
+const element = { ...context, kind: 'element', tag: 'button', path: [1, 2, 1] }
+const range = { ...element, kind: 'range', tag: 'p', quote: '🍋'.repeat(2000) }
+for (const candidate of [element, range]) {
+  const message = { ...pick, target: candidate }
+  assert.deepEqual(receive(message), message)
+  assert.equal(receive(message, { source: {} }), null)
+  assert.equal(receive({ ...message, generation: 'old' }), null)
+  for (const fields of [{ path: [] }, { path: Array(33).fill(1) }, { path: [1.5] },
+    { path: [65536] }, { path: [0] }, { anchor }, { incomplete: null },
+    { tag: '<p>' }, { quote: '🍋'.repeat(2001) }, { token: 'extra' }]) {
+    assert.equal(receive({ ...message, target: { ...candidate, ...fields } }), null)
+  }
+}
+const selection = { ...ready, type: 'selection', target: range }
+assert.deepEqual(receive(selection), selection)
+const enclosed = { ...selection, target: { ...range, context: { before: 'Heading', after: '' } } }
+assert.deepEqual(receive(enclosed), enclosed)
+for (const context of [null, { before: '', after: '' }, { before: 'x'.repeat(257), after: '' },
+  { before: 'Heading', after: '', value: 'hidden' }]) {
+  assert.equal(receive({ ...selection, target: { ...range, context } }), null)
+}
+assert.equal(receive({ ...pick, target: { ...element, context: enclosed.target.context } }), null)
+assert.equal(receive({ ...selection, target: element }), null)
+assert.equal(receive({ ...selection, target: { ...range, quote: '  ' } }), null)
+const fragments = { ...ready, type: 'highlight', boxes: [[0, 0, 32, 12], [0, 12, 16, 12]], hint: '' }
+assert.deepEqual(receive(fragments), fragments)
+assert.equal(receive({ ...fragments, boxes: Array(65).fill([0, 0, 1, 1]) }), null)
+assert.equal(receive({ ...fragments, boxes: [[0, 0, -1, 1]] }), null)

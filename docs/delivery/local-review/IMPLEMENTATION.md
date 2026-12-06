@@ -29,6 +29,13 @@ includes `assets/document/index.html` and `assets/interactive/index.html`.
   a separate review. If the owner restarts, `scena open --review <review-id> --no-browser` issues a fresh
   launcher for the existing review. The source can be unavailable while the retained preview and
   threads remain accessible. See the [local review design](DESIGN.md) for the review model.
+- The shell stores the original target and revision with each comment. Confirming a replacement
+  updates the current attachment. In CLI JSON, `attachment_revision` identifies that attachment,
+  and `current_revision` identifies the accepted source. Older anchor-only threads use their
+  original target until a reviewer confirms a replacement.
+- Text Inspect captures verified rendered characters across inline nodes. A selection with no
+  verifiable characters cannot supply a quote. Element Inspect can still record that host with
+  incomplete evidence and an optional reviewer label.
 
 ## Verification evidence
 
@@ -321,8 +328,38 @@ label with `font: 16px system-ui`. Reproduce the original font case in Chromium 
 visible label when the browser supports it and keep the explicit reviewer fallback where the evidence
 remains uncertain.
 
+### Phase 04 — Rendered elements and text ranges
+
+We used headless Chromium and ChromeDriver 152.0.7977.82 on Linux. The browser opened the
+launcher printed by `scena open --no-browser` for each fixture in a disposable owner profile.
+
+| Fixture | Observed result |
+| --- | --- |
+| [Checkpoint A Cutover](../../../tests/fixtures/cutover.html) | Before the fix, the composer showed `cutover-button` and incomplete evidence. With the same `body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem; }`, it captured **Cutover**. Replicate stayed active through selection, reveal, and confirmation. |
+| [Unmarked rollout checks](../../../tests/fixtures/unmarked.html) | Browse ran the button once. Inspect selected its nested control, parent, child, overlapping buttons, SVG circle, and canvas. Keyboard navigation, a tap, a canceled tap, and scrolling preserved the action count. A native drag selected **replacement service before moving traffic.** across inline nodes and drew separate line outlines. |
+| Moved and edited targets | Reveal and CLI lookup attached a uniquely corroborated move. Both reported conflicts for a duplicate passage, changed quote, and conflicting authored ID. Hiding and removing the authored control produced the corresponding target states. |
+| Upper-Roman counter and transformed clip | The saved evidence kept **Cutover** and marked the unsupported paint incomplete. Reveal and CLI lookup reported **Needs review**. The artifact action count stayed at zero. |
+| Nested scrollports | CLI observation preserved both scroll positions. Reveal scrolled both ports to the verified control and exposed a clipped selection inside a visible container. A failed Reveal preserved scroll offsets and fired no authored scroll events. |
+| Replacement and restart | Cancel preserved the original attachment. A source save cleared an unconfirmed pick. After a fresh confirmation and owner restart, CLI lookup returned the original and replacement targets with their respective revisions. A separate source save preserved a comment draft and required a fresh pick before submission. |
+| Corroboration and private fields | A same-path element with changed surrounding text and a lone duplicate paragraph in another container both required review. Form values stayed out of saved evidence, and keyboard input in text Inspect preserved the focused control's value and action count. |
+
+All nine commands exited 0 from the repository root. Cargo passed three unit tests and
+15 integration tests. It covered the anchor-only database upgrade, identical attempt retries,
+stale revisions, and cross-review confirmations.
+
+```sh
+npm --prefix web ci
+npm --prefix web run typecheck
+npm --prefix web run build
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+node tests/bridge.mjs
+cargo build --locked
+python3 -u tests/browser_smoke.py
+```
+
 ## Follow-up work
 
-Checkpoint B covers unmarked and text-range Inspect, attachment refinement, responsive Linen, and
-physical iOS Safari validation.
+Checkpoint B still requires responsive layout checks and a physical iOS Safari walkthrough with tester sign-off.
 Public distribution and collaboration follow the local delivery.

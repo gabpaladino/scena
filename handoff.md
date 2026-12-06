@@ -46,4 +46,4 @@ The Rust and SPA scaffold build independently. Run `npm --prefix web ci` to inst
 
 The committed POCs provide fixtures and evidence for the run. [Astra’s review](docs/researches/architecture-review.md) records the POC risks around action replay, review isolation, changing view state, and clean installs.
 
-The private preview kit at `~/.local/state/scena/yokai/preview-kit/` has a decision brief and a rollout simulator with instructions. QA verified both offline in Chromium and left two independently tested examples. Produce the third with the installed Scena skill after P2.
+The private preview kit at `~/.local/state/scena/yokai/preview-kit/` has three HTML files with open commands and comment targets. The decision brief and rollout simulator come from the prototypes. An authenticated Codex CLI session used the installed Scena skill to generate Tidal Lab with no authored anchors. Chromium verified all three offline.
