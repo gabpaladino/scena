@@ -15,7 +15,7 @@ Run `./package.sh` from the repository root. The command installs locked web dep
 builds the shell, and compiles the release binary with `cargo build --locked --release` for the
 native Rust target. It writes `target/scena-0.1.0-linux-x86_64.tar.gz` on the tested host.
 
-The [installation guide](../../../README.md#install-on-linux) ships in the archive. It covers the user-local
+The [installation guide](../../../README.md#install-or-update) ships in the archive. It covers the user-local
 binary, project skill, shared `SCENA_PROFILE`, and same-machine browser handoff. It also covers
 opening a copied HTML file offline. For authors who want to start from an example, the skill
 includes `assets/document/index.html` and `assets/interactive/index.html`.
@@ -144,7 +144,7 @@ Chromium and ChromeDriver used the host test environment. The harness opened the
 
 We checked the archive against the P2 checksum and installed it outside the checkout. Both
 conversations and all Scena commands reused the absolute mode-0700 profile. The install followed
-the [Linux guide](../../../README.md#install-on-linux), with a disposable bin directory first on `PATH`.
+the [Linux guide](../../../README.md#install-or-update), with a disposable bin directory first on `PATH`.
 
 ```sh
 archive="$PWD/target/scena-0.1.0-linux-x86_64.tar.gz"
@@ -455,7 +455,7 @@ Thread `377fdbd4-8117-4040-8824-40806e107aa5`
 
 #### Physical iOS Safari regression checklist
 
-Use a private device connection with a disposable profile. Follow the [Linux install guide](../../../README.md#install-on-linux)
+Use a private device connection with a disposable profile. Follow the [Linux install guide](../../../README.md#install-or-update)
 to install Scena and the skill in a clean QA project. Keep the same private `SCENA_PROFILE`
 for manual launches and the agent. Use the [installed Scena skill workflow](../../../skills/scena/SKILL.md)
 to generate a fresh, self-contained HTML artifact. Ask for a simple interactive control and a
@@ -486,3 +486,24 @@ passage with nested inline text. Open the review the skill returns.
 The [backlog](../../../BACKLOG.md) tracks the review UX follow-ups. Native Safari selection handles
 and software keyboard behavior need a recorded device regression pass. Public distribution and
 collaboration follow the local delivery.
+
+
+## Source installer verification
+
+`install.sh` installs or updates from the public repository. It builds the browser
+interface and native release binary, then installs the global Scena skill and binary.
+Linux and macOS support x86-64 and ARM64. Native macOS and ARM64 verification remains pending.
+The Linux archive command remains available for manual packaging.
+
+Verified on Linux x86-64 with Node.js 26.8.1 and Rust 1.98.1:
+
+- Downloaded the published installer from its raw GitHub URL and completed a release build.
+- Installed into isolated directories under `.qa/installer` and compared the skill with its source.
+- Opened and stopped a review with the installed binary.
+- Ran the installer again, reopened the saved review, and stopped it.
+- Confirmed updates remove obsolete Scena skill files and preserve unrelated skills.
+- Selected a nonexistent Git ref and confirmed failure preserves the installed binary and skill.
+- Passed all 21 Rust tests, the FIFO regression test after its portability change, shell syntax, and formatting checks.
+
+The macOS source reader uses `F_GETPATH` through Rustix rather than Linux `/proc`.
+The inotify watch-count test runs only on Linux; the FIFO test uses `mkfifo` on both systems.
