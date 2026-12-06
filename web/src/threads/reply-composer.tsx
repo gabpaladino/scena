@@ -99,7 +99,7 @@ export function ReplyComposer({ thread, composer }:
       Remove {excess} {excess === 1 ? 'character' : 'characters'} to post.
     </small>}
     <div className={composerActions}>
-      <ReviewButton className="w-[142px] data-disabled:bg-field data-disabled:outline data-disabled:outline-1 data-disabled:-outline-offset-1 data-disabled:outline-border phone:min-h-[46px]"
+      <ReviewButton className="w-[142px] phone:min-h-[46px]"
         type="submit" primary
         disabled={pending || excess > 0 || !draft.body.trim()}>
         {pending ? 'Posting reply…' : retry ? 'Retry reply' : 'Post reply'}

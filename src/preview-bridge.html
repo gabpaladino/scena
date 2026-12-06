@@ -1400,7 +1400,7 @@
       scrollForReveal(root, root.scrollLeft + x, root.scrollTop + y)
     }
   }
-  function positionHighlight() {
+  function positionHighlight(animate = false) {
     if (!highlighted?.isConnected) highlighted = highlightedRange = null
     const width = innerWidth, height = innerHeight
     if (highlighted && highlightViewport?.visible && highlightState === 'revealed' &&
@@ -1416,9 +1416,10 @@
       const fragment = anchorFragments(highlighted, false).next().value
       if (fragment) {
         const { rect, clip } = fragment
-        geometry.box = [rect.x, rect.y, rect.width, rect.height]
-        visible = intersects(rect, { ...clip, left: Math.max(0, clip.left), top: Math.max(0, clip.top),
-          right: Math.min(width, clip.right), bottom: Math.min(height, clip.bottom) })
+        const left = Math.max(0, clip.left, rect.left), top = Math.max(0, clip.top, rect.top)
+        const right = Math.min(width, clip.right, rect.right), bottom = Math.min(height, clip.bottom, rect.bottom)
+        visible = intersects(rect, { ...clip, left, top, right, bottom })
+        if (visible) geometry.box = [left, top, right - left, bottom - top]
       }
     }
     highlightViewport = { width, height, visible }
@@ -1426,19 +1427,20 @@
     const key = JSON.stringify([geometry, hint])
     if (key !== previousHighlight) {
       previousHighlight = key
-      send({ type: 'highlight', ...geometry, hint })
+      send({ type: 'highlight', ...geometry, hint, ...(animate && geometry.box ? { animate: true } : {}) })
     }
-    if (highlighted) highlightFrame = requestAnimationFrame(positionHighlight)
+    if (highlighted) highlightFrame = requestAnimationFrame(() => positionHighlight())
   }
   function highlight(el, state, range = null) {
     if (highlighted === el && highlightState === state && !range) return
+    const animate = el && state === 'hover' && highlightState === 'hover' && highlightViewport?.visible
     cancelAnimationFrame(highlightFrame)
     highlighted = el
     highlightedRange = range
     highlightState = state
     highlightHint = el && state === 'hover' ? hoverLabel(el) : ''
     highlightViewport = null
-    positionHighlight()
+    positionHighlight(animate)
   }
   const measurementStyle = document.createElement('style')
   measurementStyle.setAttribute(measuring, '')

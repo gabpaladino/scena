@@ -26,7 +26,7 @@ export type PreviewCommand =
 type PreviewMessage = { generation: string, document: string } & (
   | { type: 'ready' | 'browse' | 'geometry-dirty' }
   | { type: 'blocked', resource: string }
-  | ({ type: 'highlight', hint: string } & ({ box: Box | null } | { boxes: Box[] }))
+  | ({ type: 'highlight', hint: string } & ({ box: Box | null, animate?: true } | { boxes: Box[] }))
   | { type: 'selection', target: RangeTarget | null }
   | { type: 'pick', target: Target }
   | { type: 'mode-applied', request: string }
@@ -100,9 +100,12 @@ function validMessage(msg: unknown, generation: string, documentId: string, size
     case 'blocked':
       return fields === 4 && bounded(msg.resource, 180) && !!msg.resource
     case 'highlight':
-      return fields === 5 && bounded(msg.hint, 48) &&
-        ('box' in msg ? msg.box === null || validBox(msg.box) :
-          Array.isArray(msg.boxes) && msg.boxes.length <= 64 && msg.boxes.every(validBox))
+      if (!bounded(msg.hint, 48)) return false
+      if ('animate' in msg) {
+        return fields === 6 && msg.animate === true && !!msg.hint && !('boxes' in msg) && validBox(msg.box)
+      }
+      return fields === 5 && ('box' in msg ? msg.box === null || validBox(msg.box) :
+        Array.isArray(msg.boxes) && msg.boxes.length <= 64 && msg.boxes.every(validBox))
     case 'selection':
       return fields === 4 && (msg.target === null ||
         (validPreviewTarget(msg.target) && 'kind' in msg.target && msg.target.kind === 'range'))

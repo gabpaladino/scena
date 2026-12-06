@@ -1,20 +1,26 @@
 ---
-name: Scena Neutral
-description: The design for the Neutral Scena review interface.
+name: Scena Graphite
+description: The Graphite design for the Scena review interface.
 colors:
-  frame: "#ededed"
-  panel: "#fafafa"
-  field: "#f1f1f1"
-  border: "#d2d2d2"
-  text: "#171717"
-  muted: "#505050"
-  action: "#242424"
-  active: "#e5e5e5"
-  on-action: "#ffffff"
-  avatar: "#dedede"
-  avatar-alt: "#e9e9e9"
-  selection-dark: "#111111"
-  selection-light: "#fcfcfc"
+  frame: "#171719"
+  panel: "#202023"
+  field: "#17171a"
+  border: "#3b3b42"
+  field-border: "#62626d"
+  text: "#f1f1f3"
+  muted: "#aeafb9"
+  action: "#eeeef0"
+  on-action: "#19191c"
+  hover: "#2d2d33"
+  active: "#363640"
+  pressed: "#42424d"
+  disabled: "#92929f"
+  avatar: "#383840"
+  avatar-alt: "#2f2f37"
+  accent: "#a4aaff"
+  accent-ink: "#19192a"
+  selection-fill: "#8b91ff24"
+  scrim: "#08080b77"
 typography:
   body:
     fontFamily: "system-ui, sans-serif"
@@ -43,13 +49,8 @@ typography:
     fontFamily: "system-ui, sans-serif"
     fontSize: "0.6875rem"
 rounded:
-  pin-tip: "3px"
-  label: "4px"
-  control: "6px"
-  pin: "7px"
-  popover: "8px"
-  viewport: "9px"
-  panel: "11px"
+  control: "2px"
+  surface: "3px"
 spacing:
   control-gap: "2px"
   toolbar-gap: "8px"
@@ -68,37 +69,25 @@ components:
     rounded: "{rounded.control}"
   review-toolbar:
     backgroundColor: "{colors.panel}"
-    rounded: "{rounded.panel}"
+    rounded: "{rounded.surface}"
   thread-panel:
     backgroundColor: "{colors.panel}"
-    rounded: "{rounded.panel}"
+    rounded: "{rounded.surface}"
 ---
 
-# Design System: Scena Neutral
+# Design System: Scena Graphite
 
 ## Overview
 
-The approved review interface uses a grayscale Scena shell around the artifact. Let the artifact keep its own typography, colors, and layout. Give it the largest area on the screen. The floating toolbar and thread drawer should leave enough of the artifact visible to follow the conversation.
+Graphite is the dark shell around the artifact. The artifact controls its own typography, colors, layout, and color scheme. The floating toolbar and drawer leave most of the artifact visible during review.
 
-The review frame gives the artifact the full viewport. The floating icon toolbar opens Inspect and the Inbox. Pins and Inbox rows open the same conversation. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md) · [Prototype](docs/design/neutral-inbox/readme.md)
+Use the toolbar to inspect the artifact or open the Inbox. Pins and Inbox rows open the same conversation. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md)
 
 ## Colors
 
-Use the system color scheme for Scena and let the artifact choose its own theme. Use grayscale fills for hover and pressed states. Add visible keyboard focus and use text or an icon for status. Draw both a dark and a light stroke around a selected target so the outline remains visible across artifact colors. The prototype reverses their order for its dark artifact.
+Use graphite surfaces, near-white primary actions, and violet for keyboard focus and Inspect. Keep separate hover, active, pressed, and disabled styles. Use the field border token for input edges and the divider token for surfaces and separators.
 
-| Role | Light | Dark |
-| --- | --- | --- |
-| Frame | `#ededed` | `#1a1a1a` |
-| Toolbar and drawer | `#fafafa` | `#242424` |
-| Fields | `#f1f1f1` | `#2c2c2c` |
-| Dividers | `#d2d2d2` | `#545454` |
-| Text | `#171717` | `#f2f2f2` |
-| Secondary text | `#505050` | `#c2c2c2` |
-| Action and focus | `#242424` | `#ebebeb` |
-| Hover and pressed fill | `#e5e5e5` | `#3c3c3c` |
-| Text on primary action | `#ffffff` | `#181818` |
-| Author initials | `#dedede` | `#444444` |
-| Alternate initials | `#e9e9e9` | `#383838` |
+The Inspect fill uses 14% violet opacity. A violet outer stroke and a dark inset stroke keep the edge readable on light and dark artifacts.
 
 ## Typography
 
@@ -110,18 +99,18 @@ Use a bottom-right drawer on desktop and a bottom drawer at 660 CSS px and below
 
 ## Elevation & Depth
 
-Use a soft neutral shadow where the toolbar or drawer floats over the artifact. Pins use a tighter shadow so their numbers stay readable near the target.
+Give the toolbar, drawer, and menus a thin edge and a short shadow. Pins use a smaller shadow. The display name dialog dims the artifact with a 47% graphite backdrop and a 5 px blur.
 
 ## Shapes
 
-Use 11 px corners on the toolbar and drawer, 9 px on the viewport, 8 px on popovers, 6 px on controls and fields, and 4 px on short target labels. Round the pins at 7 px with a 3 px corner at their tail. Keep action targets at least 44 × 44 CSS px.
+Use 2 px corners for controls, fields, labels, and pins. Use 3 px for the preview, toolbar, drawer, menus, and dialog. Keep action targets at least 44 × 44 CSS px.
 
 ## Components
 
 ### Floating review controls
 
-- The collapsed toolbar shows a small chevron at the bottom edge. The face is 21 px tall inside a 48 × 44 px target. The chevron remains the rightmost control in the expanded bar. Give every icon button an accessible name and a visible focus state. Show its tooltip on fine-pointer hover and keyboard focus. Use a subtle 110 ms transition in both directions and skip motion when the reviewer requests reduced motion.
-- **Inspect** toggles between picking a target and using the artifact normally. With a mouse, hover shows the best available target and its label. Click, tap, or activate a focusable target to select it. Prefer a named control or meaningful text or region over a decorative child.
+- The collapsed toolbar shows a small chevron at the bottom edge. The face is 21 px tall inside a 48 × 44 px target. The chevron remains the rightmost control in the expanded bar. Give every icon button an accessible name and a visible focus state. Show its tooltip on fine-pointer hover and keyboard focus. Fade the tooltip over 140 ms.
+- **Inspect** toggles between picking a target and using the artifact normally. Hover shows the best available target, its label, and a translucent fill. When the target changes, the highlight moves to the new box over 230 ms. Scroll, resize, and locked selections use the measured box immediately. Click, tap, or activate a focusable target to select it. Prefer a named control or meaningful text or region over a decorative child.
 - In Inspect, keep native drag selection on a precise pointer. On touch, try the native selection handles and provide **Pick text** as a fallback. Show **Comment** beside the selected element or passage. Preserve normal activation outside Inspect.
 - **Threads** opens the Inbox and shows the number of open threads. Keep the toolbar directly above the drawer while it is open. Move keyboard focus back to a visible control when a surface closes.
 
@@ -130,6 +119,14 @@ Use 11 px corners on the toolbar and drawer, 9 px on the viewport, 8 px on popov
 Show open threads as numbered pins where their targets are visible. Keep pins clear of the toolbar and drawer. The Inbox provides search, Open and Resolved filters, and a stable way to reach a thread whose pin is off-screen. Close the drawer to read the artifact with pins still visible.
 
 Open the conversation on its messages. Show the source quote when it adds context. Label author and agent messages. Keep the reply composer at the bottom. Stack the field and **Post reply** button. Keep the button in the same position when disabled. Align it to the right on desktop and use the full width on phones. Put **Resolve** or **Reopen** in the conversation header and offer Undo. Put **Show on artifact** and **Copy reference** in the overflow menu.
+
+### Display name
+
+On first use, offer an optional display name. Open the same dialog from **Preview options**. Keep focus in the dialog while open and return it to the toolbar on close. Leave the touch keyboard closed until the reviewer taps the field.
+
+### Motion
+
+Use 180 ms for control feedback and a 70 ms press. Fade in the drawer without moving its bounds. Open the display name dialog over 220 ms and close it over 140 ms. The label follows the Inspect box as it moves. Use immediate state changes when the reviewer requests reduced motion.
 
 ## Do's and Don'ts
 

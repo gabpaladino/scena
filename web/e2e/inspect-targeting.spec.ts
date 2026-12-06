@@ -11,6 +11,7 @@ const artifact = `<!doctype html>
 <meta charset="utf-8">
 <title>Inspect targets</title>
 <style>
+  html { color-scheme: light dark; }
   section, article, aside { padding: 12px; border: 1px solid #666; }
   svg { overflow: hidden; }
   button svg { display: block; }
@@ -73,7 +74,9 @@ test('picks nested content and keeps actions available in Browse', async ({ page
         if (message.type === 'pick') probe.recordInspectPick?.(message.target)
       })
     })
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
     await page.goto(launcher)
+    await page.getByRole('dialog', { name: 'Your display name' }).getByRole('button', { name: 'Skip' }).click()
     await expect(page.getByRole('status').filter({ hasText: /^Ready$/ })).toBeAttached()
     await page.getByRole('button', { name: 'Expand review controls' }).click()
     const inspect = page.getByRole('button', { name: 'Inspect' })
@@ -88,6 +91,24 @@ test('picks nested content and keeps actions available in Browse', async ({ page
       x: expect.closeTo(heading.x, 0), y: expect.closeTo(heading.y, 0),
       width: expect.closeTo(heading.width, 0), height: expect.closeTo(heading.height, 0),
     })
+
+    const outline = page.locator('[data-scena-outline]')
+    const paragraph = preview.locator('p strong')
+    await outline.evaluate(element => {
+      element.addEventListener('transitionrun', () => element.setAttribute('data-travel-observed', ''))
+    })
+    await paragraph.hover()
+    await expect(outline).toHaveAttribute('data-travel-observed', '')
+    await expect(outline).toHaveCSS('background-color', 'rgba(139, 145, 255, 0.14)')
+    await expect.poll(() => preview.locator('html').evaluate(() =>
+      matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false)
+
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    await preview.locator('h3 span').hover()
+    await expect(outline).toHaveCSS('transition-duration', /^0s(?:, 0s)*$/)
+    await expect.poll(() => preview.locator('html').evaluate(() =>
+      matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
 
     const targets = [
       { selector: 'h3 span', kind: 'element', tag: 'h3' },

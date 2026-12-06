@@ -1,202 +1,281 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-06T18:35:37+00:00",
-  "title": "Design System: Scena Neutral",
+  "generatedAt": "2026-12-06T21:08:46+00:00",
+  "title": "Design System: Scena Graphite",
   "extensions": {
     "colorMeta": {
       "frame": {
         "role": "neutral",
         "displayName": "Frame",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "panel": {
         "role": "neutral",
         "displayName": "Panel",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "field": {
         "role": "neutral",
         "displayName": "Field",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "border": {
         "role": "neutral",
         "displayName": "Border",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "text": {
         "role": "neutral",
         "displayName": "Text",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "muted": {
         "role": "neutral",
         "displayName": "Muted",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "action": {
         "role": "primary",
         "displayName": "Action",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "active": {
         "role": "neutral",
         "displayName": "Active",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "on-action": {
         "role": "neutral",
         "displayName": "On action",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "avatar": {
         "role": "neutral",
         "displayName": "Avatar",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
       "avatar-alt": {
         "role": "neutral",
         "displayName": "Avatar alt",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
-      "selection-dark": {
+      "field-border": {
         "role": "neutral",
-        "displayName": "Selection dark",
+        "displayName": "Field border",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       },
-      "selection-light": {
+      "hover": {
         "role": "neutral",
-        "displayName": "Selection light",
+        "displayName": "Hover",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(27% 0 0)",
-          "oklch(39% 0 0)",
-          "oklch(51% 0 0)",
-          "oklch(63% 0 0)",
-          "oklch(75% 0 0)",
-          "oklch(87% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
+        ]
+      },
+      "pressed": {
+        "role": "neutral",
+        "displayName": "Pressed",
+        "tonalRamp": [
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
+        ]
+      },
+      "disabled": {
+        "role": "neutral",
+        "displayName": "Disabled",
+        "tonalRamp": [
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
+        ]
+      },
+      "accent": {
+        "role": "accent",
+        "displayName": "Accent",
+        "tonalRamp": [
+          "oklch(15% 0.032 284)",
+          "oklch(27% 0.073 284)",
+          "oklch(39% 0.102 284)",
+          "oklch(51% 0.113 284)",
+          "oklch(63% 0.113 284)",
+          "oklch(75% 0.097 284)",
+          "oklch(87% 0.063 284)",
+          "oklch(95% 0.023 284)"
+        ]
+      },
+      "accent-ink": {
+        "role": "neutral",
+        "displayName": "Accent ink",
+        "tonalRamp": [
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
+        ]
+      },
+      "selection-fill": {
+        "role": "accent",
+        "displayName": "Selection fill",
+        "tonalRamp": [
+          "oklch(15% 0.032 284)",
+          "oklch(27% 0.073 284)",
+          "oklch(39% 0.102 284)",
+          "oklch(51% 0.113 284)",
+          "oklch(63% 0.113 284)",
+          "oklch(75% 0.097 284)",
+          "oklch(87% 0.063 284)",
+          "oklch(95% 0.023 284)"
+        ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim",
+        "tonalRamp": [
+          "oklch(15% 0.003 284)",
+          "oklch(27% 0.008 284)",
+          "oklch(39% 0.011 284)",
+          "oklch(51% 0.012 284)",
+          "oklch(63% 0.012 284)",
+          "oklch(75% 0.01 284)",
+          "oklch(87% 0.007 284)",
+          "oklch(95% 0.002 284)"
         ]
       }
     },
     "shadows": [
       {
-        "name": "toolbar-light",
-        "value": "0 10px 32px #0003",
-        "purpose": "Lifts the toolbar and drawer over the artifact in light mode."
-      },
-      {
-        "name": "toolbar-dark",
-        "value": "0 12px 40px #0009",
-        "purpose": "Lifts the toolbar and drawer over the artifact in dark mode."
+        "name": "lift",
+        "value": "0 8px 24px #08080a38, 0 2px 6px #08080a24",
+        "purpose": "Separates floating controls and panels from the artifact."
       },
       {
         "name": "pin",
@@ -206,14 +285,34 @@
     ],
     "motion": [
       {
-        "name": "tooltip-duration",
-        "value": "110ms",
-        "purpose": "Fades the toolbar tooltip on fine-pointer hover and keyboard focus."
+        "name": "control",
+        "value": "180ms cubic-bezier(.4, 0, .2, 1)",
+        "purpose": "Changes control color across hover, active, and disabled states."
+      },
+      {
+        "name": "press",
+        "value": "70ms",
+        "purpose": "Acknowledges a button press."
       },
       {
         "name": "drawer-in",
-        "value": "150ms cubic-bezier(.2,.8,.25,1)",
-        "purpose": "Reveals the drawer with a short fade and translation."
+        "value": "180ms cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Fades in the drawer."
+      },
+      {
+        "name": "inspect",
+        "value": "230ms cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Moves the highlight and label to a new Inspect target."
+      },
+      {
+        "name": "dialog-open",
+        "value": "220ms cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Brings the name dialog into focus."
+      },
+      {
+        "name": "exit",
+        "value": "140ms",
+        "purpose": "Fades the name dialog, menu, and tooltip."
       }
     ],
     "breakpoints": [
@@ -230,7 +329,7 @@
       "refersTo": "button",
       "description": "Toggles target picking in the artifact.",
       "html": "<button class=\"ds-button\" aria-label=\"Inspect\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6\"/></svg></button>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363640) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-accent,#a4aaff); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button:enabled:hover { background:var(--graphite-hover,#2d2d33) } .ds-button:enabled:active { background:var(--graphite-pressed,#42424d); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     },
     {
       "name": "Primary button",
@@ -238,7 +337,7 @@
       "refersTo": "button-primary",
       "description": "Posts a comment or reply.",
       "html": "<button class=\"ds-button ds-primary\">Post reply</button>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button.ds-primary { background:var(--accent,#242424); color:var(--on,#ffffff); font-weight:670 } .ds-button.ds-primary:enabled:hover { background:var(--accent,#242424); filter:brightness(1.1) }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363640) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-accent,#a4aaff); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button.ds-primary { background:var(--graphite-action,#eeeef0); color:var(--graphite-on-action,#19191c); font-weight:670 } .ds-button.ds-primary:enabled:hover { background:#fff } .ds-button:enabled:hover { background:var(--graphite-hover,#2d2d33) } .ds-button:enabled:active { background:var(--graphite-pressed,#42424d); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } .ds-button.ds-primary:enabled:active { background:#d2d2db } .ds-button.ds-primary:disabled { background:var(--graphite-field,#17171a); border-color:var(--graphite-border,#3b3b42) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     },
     {
       "name": "Comment field",
@@ -246,7 +345,7 @@
       "refersTo": "comment-field",
       "description": "Holds the draft comment or reply.",
       "html": "<textarea class=\"ds-field\" aria-label=\"Reply\" placeholder=\"Write a reply…\"></textarea>",
-      "css": ".ds-field { width:100%; box-sizing:border-box; min-height:54px; padding:8px 10px; resize:vertical; background:var(--wash,#f1f1f1); border:1px solid var(--border,#d2d2d2); border-radius:6px; color:var(--text,#171717); font:1rem/1.4 system-ui,sans-serif } .ds-field::placeholder { color:var(--muted,#505050) } .ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px }"
+      "css": ".ds-field { width:100%; box-sizing:border-box; min-height:54px; padding:8px 10px; resize:vertical; background:var(--graphite-field,#17171a); border:1px solid var(--graphite-field-border,#62626d); border-radius:2px; color:var(--graphite-text,#f1f1f3); font:1rem/1.4 system-ui,sans-serif } .ds-field::placeholder { color:var(--graphite-muted,#aeafb9) } .ds-field:focus-visible { outline:2px solid var(--graphite-accent,#a4aaff); outline-offset:-2px }"
     },
     {
       "name": "Review toolbar",
@@ -254,7 +353,7 @@
       "refersTo": "review-toolbar",
       "description": "Groups Inspect, Threads, and the collapse handle.",
       "html": "<div class=\"ds-toolbar\" role=\"group\" aria-label=\"Review tools\"><button class=\"ds-button\" aria-label=\"Inspect\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6\"/></svg></button><button class=\"ds-button\" aria-label=\"Threads, 4 open\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5\"/></svg><span>4</span></button><button class=\"ds-button\" aria-label=\"Collapse review controls\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></button></div>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-toolbar { display:inline-flex; gap:2px; padding:2px; border-radius:11px; background:var(--paper,#fafafa); box-shadow:var(--shadow,0 10px 32px #0003); font:.875rem/1.42 system-ui,sans-serif }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363640) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-accent,#a4aaff); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-toolbar { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--graphite-border,#3b3b42); border-radius:3px; background:var(--graphite-panel,#202023); box-shadow:var(--shadow-lift,0 8px 24px #08080a38, 0 2px 6px #08080a24); font:.875rem/1.42 system-ui,sans-serif } .ds-button:enabled:hover { background:var(--graphite-hover,#2d2d33) } .ds-button:enabled:active { background:var(--graphite-pressed,#42424d); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     },
     {
       "name": "Inbox drawer",
@@ -262,14 +361,21 @@
       "refersTo": "thread-panel",
       "description": "Lists open and resolved conversations with target excerpts.",
       "html": "<section class=\"ds-inbox\" aria-label=\"Inbox\"><h2>Inbox</h2><div role=\"group\" aria-label=\"Thread status\"><button class=\"ds-button\" aria-pressed=\"true\">Open 4</button><button class=\"ds-button\" aria-pressed=\"false\">Resolved 1</button></div><article><strong>Cut over</strong><p>What needs to be true before we send any live traffic to the new service?</p></article></section>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--accent,#242424); background:transparent; border:0; border-radius:6px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer } .ds-button:enabled:hover,.ds-button[aria-pressed=true] { background:var(--tint,#e5e5e5) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--accent,#242424); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-inbox { padding:13px; border-radius:11px; background:var(--paper,#fafafa); color:var(--text,#171717); box-shadow:var(--shadow,0 10px 32px #0003); font:.875rem/1.42 system-ui,sans-serif } .ds-inbox h2 { font-size:.9375rem; margin:0 0 8px } .ds-inbox article { margin-top:8px; padding:10px 0 0; border-top:1px solid var(--border,#d2d2d2) } .ds-inbox p { font-size:.8125rem; color:var(--muted,#505050); margin:4px 0 0 }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 10px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363640) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-accent,#a4aaff); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-inbox { padding:13px; border:1px solid var(--graphite-border,#3b3b42); border-radius:3px; background:var(--graphite-panel,#202023); color:var(--graphite-text,#f1f1f3); box-shadow:var(--shadow-lift,0 8px 24px #08080a38, 0 2px 6px #08080a24); font:.875rem/1.42 system-ui,sans-serif } .ds-inbox h2 { font-size:.9375rem; margin:0 0 8px } .ds-inbox article { margin-top:8px; padding:10px 0 0; border-top:1px solid var(--graphite-border,#3b3b42) } .ds-inbox p { font-size:.8125rem; color:var(--graphite-muted,#aeafb9); margin:4px 0 0 } .ds-button:enabled:hover { background:var(--graphite-hover,#2d2d33) } .ds-button:enabled:active { background:var(--graphite-pressed,#42424d); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     }
   ],
   "narrative": {
-    "overview": "The approved review interface uses a grayscale Scena shell around the artifact. Let the artifact keep its own typography, colors, and layout. Give it the largest area on the screen. The floating toolbar and thread drawer should leave enough of the artifact visible to follow the conversation.",
+    "overview": "Graphite is the dark shell around the artifact. The artifact controls its own typography, colors, layout, and color scheme. The floating toolbar and drawer leave most of the artifact visible during review.",
     "dos": [
       "Do let the artifact choose its own theme.",
       "Do verify focus and selection against light, dark, and visually dense artifacts."
+    ],
+    "rules": [
+      {
+        "name": "Display name backdrop",
+        "body": "Dim the artifact with a 47% graphite backdrop and a 5 px blur.",
+        "section": "elevation"
+      }
     ]
   }
 }

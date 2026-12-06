@@ -10,7 +10,7 @@ type Attempt = Pick & { attempt: string, body: string, name?: string }
 type Draft = { body: string, attempt?: Attempt }
 const emptyDraft: Draft = { body: '' }
 export const pickPrompt = 'Pick a target in the current preview.'
-export const composerField = 'block w-full rounded-[6px] border border-solid border-border bg-field ' +
+export const composerField = 'review-field block w-full rounded-control ' +
   'px-2.5 py-2 text-base text-ink placeholder:text-muted'
 export const composerActions = 'flex flex-wrap items-center justify-end gap-1 phone:[&>button:last-child]:w-full'
 
@@ -107,7 +107,7 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
   return <>
     <div className={scrollClass}>
       {target ? (target.quote || target.label) &&
-        <p className="m-0 rounded-[6px] bg-field px-2.5 py-2 text-[.8rem]">{target.quote || target.label}</p>
+        <p className="m-0 rounded-control bg-field px-2.5 py-2 text-[.8rem]">{target.quote || target.label}</p>
         : <ReviewButton onClick={onPick}>Pick a target</ReviewButton>}
       {target && !target.label && !target.quote &&
         <label>Name this spot (optional)

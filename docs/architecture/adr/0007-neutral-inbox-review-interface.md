@@ -10,6 +10,8 @@ The Linen release put review modes and target refinement in the toolbar. During 
 
 Use a grayscale shell and preserve the artifact’s own appearance. Use a collapsible icon toolbar with one Inspect toggle, then let the reviewer select a target directly. Pair a searchable Inbox with numbered pins on the artifact. Place the drawer under the toolbar and keep replies available at the bottom of the conversation.
 
+Graphite updates the shell with dark surfaces, near-square corners, and violet for focus and Inspect. Hover moves the Inspect highlight between targets. The display name opens in a modal dialog. The artifact still sets its own color scheme.
+
 ## Consequences
 
-The [design system](../../../DESIGN.md), [review behavior](../../product/review-ui.md), and [runnable prototype](../../design/neutral-inbox/readme.md) define the interface. Local replies use the same review authority as comments. Preview isolation and review authority follow [ADR 0003](0003-isolated-preview.md) and [ADR 0005](0005-deployment-modes.md).
+The [design system](../../../DESIGN.md), [review behavior](../../product/review-ui.md), and [Neutral Inbox prototype](../../design/neutral-inbox/readme.md) document the current interface and the original layout decision. Local replies use the same review authority as comments. Preview isolation and review authority follow [ADR 0003](0003-isolated-preview.md) and [ADR 0005](0005-deployment-modes.md).

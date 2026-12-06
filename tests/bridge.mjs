@@ -52,6 +52,11 @@ for (const change of [{ document: 'previous' }, { request: null }, { status: 're
 }
 const highlight = { ...ready, type: 'highlight', box: [0, -5, 100, 20], hint: 'cutover' }
 assert.deepEqual(receive(highlight), highlight)
+const moving = { ...highlight, animate: true }
+assert.deepEqual(receive(moving), moving)
+for (const change of [{ animate: false }, { animate: 'true' }, { hint: '' }, { box: null }, { boxes: [] }]) {
+  assert.equal(receive({ ...moving, ...change }), null)
+}
 for (const change of [{ document: 'previous' }, { box: [0, 0, -1, 2] }, { box: [0, 0, '100%', 20] },
   { box: [0, 0, 1e9, 20] }, { box: [0] }, { hint: 'x'.repeat(49) }]) {
   assert.equal(receive({ ...highlight, ...change }), null)
@@ -84,6 +89,7 @@ assert.equal(receive({ ...selection, target: element }), null)
 assert.equal(receive({ ...selection, target: { ...range, quote: '  ' } }), null)
 const fragments = { ...ready, type: 'highlight', boxes: [[0, 0, 32, 12], [0, 12, 16, 12]], hint: '' }
 assert.deepEqual(receive(fragments), fragments)
+assert.equal(receive({ ...fragments, animate: true }), null)
 assert.equal(receive({ ...fragments, boxes: Array(65).fill([0, 0, 1, 1]) }), null)
 assert.equal(receive({ ...fragments, boxes: [[0, 0, -1, 1]] }), null)
 

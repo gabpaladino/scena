@@ -1,10 +1,8 @@
 import { Button } from '@base-ui/react/button'
 import type { Ref } from 'react'
 
-const buttonBase = 'min-h-11 min-w-11 max-w-full touch-manipulation cursor-pointer rounded-[6px] ' +
-  'border-0 bg-transparent px-2.5 py-1 text-action [overflow-wrap:anywhere] ' +
-  'data-disabled:cursor-default data-disabled:text-muted aria-pressed:bg-active aria-expanded:bg-active'
-export const buttonClass = buttonBase + ' enabled:hover:bg-active'
+export const buttonClass = 'review-button min-h-11 min-w-11 max-w-full touch-manipulation ' +
+  'rounded-control px-2.5 py-1 [overflow-wrap:anywhere]'
 
 const glyphs = {
   threads: 'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',
@@ -37,10 +35,8 @@ type ReviewButtonProps = Omit<Button.Props, 'className'> & {
 }
 
 export function ReviewButton({ primary, className = '', ...props }: ReviewButtonProps) {
-  const classes = primary
-    ? buttonBase + ' bg-active font-[650] enabled:bg-action enabled:text-on-action enabled:hover:brightness-110'
-    : buttonClass
-  return <Button className={classes + ' ' + className} {...props} />
+  return <Button className={buttonClass + (primary ? ' review-button-primary font-[650]' : '') + ' ' + className}
+    {...props} />
 }
 
 export function IconButton({ icon, label, tooltip, className = '', children, ...props }:
