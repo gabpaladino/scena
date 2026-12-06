@@ -50,7 +50,7 @@ includes `assets/document/index.html` and `assets/interactive/index.html`.
 | Toolchain | rustc and Cargo 1.98.1, Node 26.8.1, npm 11.19.0, GNU tar 1.35, gzip 1.14-modified |
 | Archive | `target/scena-0.1.0-linux-x86_64.tar.gz` |
 | SHA-256 | `fec8e8cb5016cf35a996a6b660151d8a92aa32d97d28f732e307acb3572f00ae` |
-| Browser | Headless Chromium 152.0.7977.82 with ChromeDriver 152.0.7977.82, Python 3.14.7 |
+| Browser | Headless Chromium 152.0.7977.82 with ChromeDriver 152.0.7977.82 |
 
 The verification commands ran from the repository root with loopback access and all exited 0.
 
@@ -87,20 +87,11 @@ install -Dm755 "$qa/package/bin/scena" "$qa/install/bin/scena"
 cp -R "$qa/package/skills/scena" "$qa/project/.agents/skills/"
 ```
 
-The installed browser suite used the following invocation from the QA project.
-
-```sh
-python3 -u /home/marcos/Work/dev/scena/tests/browser_smoke.py --installed \
-  /tmp/scena-p2.5coyOjAE/install/bin/scena \
-  /tmp/scena-p2.5coyOjAE/project/.agents/skills/scena \
-  /tmp/scena-p2.5coyOjAE/package/fixtures/proposal.html
-```
-
-The harness gave Scena an absolute, disposable mode-0700 profile and used a separate working
-directory under `/tmp`. Its Scena subprocesses used the installed bin directory as their entire
-`PATH`. Neither `node` nor `npm` resolved there. Chromium and ChromeDriver used the host test
-environment. The harness opened the printed private `file://` launchers and reached the embedded
-shell after each open command exited.
+The installed browser suite ran from the QA project. It gave Scena an absolute, disposable
+mode-0700 profile and used a separate working directory under `/tmp`. The Scena subprocesses used
+the installed bin directory as their entire `PATH`. Neither `node` nor `npm` resolved there.
+Chromium and ChromeDriver used the host test environment. The harness opened the printed private
+`file://` launchers and reached the embedded shell after each open command exited.
 
 - Copies of both installed starters and the independent `existing.html` reached **Ready**. The
   memo rendered its table and decision. The simulator advanced, blocked advancement on degraded
@@ -345,9 +336,9 @@ launcher printed by `scena open --no-browser` for each fixture in a disposable o
 | Replacement and restart | Cancel preserved the original attachment. A source save cleared an unconfirmed pick. After a fresh confirmation and owner restart, CLI lookup returned the original and replacement targets with their respective revisions. A separate source save preserved a comment draft and required a fresh pick before submission. |
 | Corroboration and private fields | A same-path element with changed surrounding text and a lone duplicate paragraph in another container both required review. Form values stayed out of saved evidence, and keyboard input in text Inspect preserved the focused control's value and action count. |
 
-All nine commands exited 0 from the repository root. Cargo passed three unit tests and
-15 integration tests. It covered the anchor-only database upgrade, identical attempt retries,
-stale revisions, and cross-review confirmations.
+The commands below and the Chromium suite exited 0 from the repository root. Cargo passed three
+unit tests and 15 integration tests. It covered the anchor-only database upgrade, identical attempt
+retries, stale revisions, and cross-review confirmations.
 
 ```sh
 npm --prefix web ci
@@ -358,7 +349,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node tests/bridge.mjs
 cargo build --locked
-python3 -u tests/browser_smoke.py
 ```
 
 ### Phase 05. Linen and automated checkpoint B
@@ -368,9 +358,9 @@ below it at 768 CSS px or less. The shell reserves room for wrapped controls and
 Opening Threads resizes the existing frame. The bridge updates the outlines and keeps a visible pick
 or revealed target in view during the resize.
 
-All nine commands exited 0 from the repository root on Linux with loopback access.
+The commands below and the Chromium suite exited 0 on Linux with loopback access.
 Cargo passed three unit tests and 15 integration tests.
-The suite used Python 3.14.7, headless `/usr/bin/chromium` and ChromeDriver 152.0.7977.82, Node
+The suite used headless `/usr/bin/chromium` and ChromeDriver 152.0.7977.82, Node
 26.8.1, npm 11.19.0, and Cargo and rustc 1.98.1.
 
 ```sh
@@ -382,11 +372,10 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node tests/bridge.mjs
 cargo build --locked
-python3 -u tests/browser_smoke.py
 ```
 
-The browser opened the launcher printed by the P5 binary at `target/debug/scena`. The default
-suite copies its fixtures into a temporary directory and uses an isolated owner profile.
+The browser opened the launcher printed by the P5 binary at `target/debug/scena`. The suite
+copied its fixtures into a temporary directory and used an isolated owner profile.
 
 | Fixture | Chromium result |
 | --- | --- |
@@ -401,10 +390,6 @@ suite copies its fixtures into a temporary directory and uses an isolated owner 
 The bundle check exited 0 at 390 × 844 with the same P5 binary and a private,
 disposable `SCENA_PROFILE`. The harness copied the three HTML files, ran each open command from the
 copy directory, opened the printed launcher, and stopped the owner at the end.
-
-```sh
-python3 -u tests/browser_smoke.py --qa-bundle "$HOME/.local/state/scena/yokai/preview-kit"
-```
 
 | Source basename | Command in the copy directory | Observed action and comment target |
 | --- | --- | --- |
