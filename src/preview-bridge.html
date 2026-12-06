@@ -1,15 +1,1180 @@
 <script>
 (() => {
   const generation = new URLSearchParams(location.search).get('generation')
-  const send = message => parent.postMessage(JSON.stringify({ generation, ...message }), '*')
-  let blocked = false
+  let documentId, blocked, inspect = false, highlighted
+  function send(message) {
+    if (documentId) parent.postMessage(JSON.stringify({ generation, document: documentId, ...message }), '*')
+  }
+  let lifetimePort
+  addEventListener('pagehide', () => lifetimePort?.postMessage('departed'), true)
   addEventListener('securitypolicyviolation', event => {
     if (blocked || event.disposition !== 'enforce' || !event.blockedURI) return
-    blocked = true
-    send({ type: 'blocked', resource: event.blockedURI.slice(0, 180) })
+    blocked = Array.from(event.blockedURI).slice(0, 180).join('')
+    send({ type: 'blocked', resource: blocked })
   })
-  addEventListener('DOMContentLoaded', () => {
-    if (!blocked) send({ type: 'ready' })
-  }, { once: true })
+
+  const rendered = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    !element.closest('[hidden],[aria-hidden="true"]')
+  function hostRendered(el, checkVisibility = true) {
+    if (el.closest('[hidden],[aria-hidden="true"]')) return false
+    while (el && getComputedStyle(el).display === 'contents') el = el.parentElement
+    return el && el.checkVisibility({ opacityProperty: true, visibilityProperty: checkVisibility })
+  }
+  function textRendered(parent) {
+    // Chromium resolves currentColor and inherited text fill on the text parent.
+    const fill = getComputedStyle(parent).webkitTextFillColor
+    if (/^rgba\([^)]*,\s*0\)$|\/\s*0%?\)$/.test(fill)) return false
+    // A display:contents wrapper contributes text ranges but has no layout box.
+    if (getComputedStyle(parent).display !== 'contents') return rendered(parent)
+    if (parent.closest('[hidden],[aria-hidden="true"]') ||
+        getComputedStyle(parent).visibility !== 'visible') return false
+    while (parent && getComputedStyle(parent).display === 'contents') {
+      if (getComputedStyle(parent).opacity === '0') return false
+      parent = parent.parentElement
+    }
+    return parent && parent.checkVisibility({ opacityProperty: true })
+  }
+  // Both solid background paint and the hole in an outer shadow include
+  // this rectangle, even when the box has rounded corners.
+  function interiorRect(css, rect) {
+    const corners = [css.borderTopLeftRadius, css.borderTopRightRadius,
+      css.borderBottomLeftRadius, css.borderBottomRightRadius]
+    if (corners.some(radius => !/^\d+(?:\.\d+)?px$/.test(radius))) return null
+    const [tl, tr, bl, br] = corners.map(parseFloat)
+    return {
+      left: rect.left + Math.max(parseFloat(css.borderLeftWidth), tl, bl),
+      right: rect.right - Math.max(parseFloat(css.borderRightWidth), tr, br),
+      top: rect.top + Math.max(parseFloat(css.borderTopWidth), tl, tr),
+      bottom: rect.bottom - Math.max(parseFloat(css.borderBottomWidth), bl, br)
+    }
+  }
+  function contrastBounds(parent) {
+    const fill = getComputedStyle(parent).webkitTextFillColor
+    if (!fill.startsWith('rgb(')) return []
+    for (let el = parent; el; el = el.parentElement) {
+      const css = getComputedStyle(el)
+      if (css.display === 'contents') continue
+      // An inset shadow paints over this background, beneath the text.
+      if (/\binset\b/.test(css.boxShadow)) return []
+      if (css.backgroundColor.startsWith('rgb(')) {
+        if (css.backgroundColor === fill || css.backgroundClip !== 'border-box') return []
+        // Use only the solid interior of each painted fragment. Text can
+        // overflow its nearest background, including a zero-width wrapper.
+        return Array.from(el.getClientRects(), rect => interiorRect(css, rect)).filter(Boolean)
+      }
+    }
+    // The iframe backing and the document canvas both use Canvas. Their
+    // used color schemes can differ. Require contrast against every
+    // possible backing before treating a transparent run as evidence.
+    return canvasColors.every(color => color.startsWith('rgb(') && fill !== color) ? null : []
+  }
+  // Text capture supports flat, opaque HTML paint with solid backgrounds.
+  // Inspect navigation can still use layout for targets outside this subset.
+  function supportedPaint(css) {
+    return ['inline', 'block', 'inline-block', 'flow-root', 'contents', 'flex', 'inline-flex',
+      'grid', 'inline-grid', 'list-item'].includes(css.display) &&
+      css.transform === 'none' && css.translate === 'none' && css.scale === 'none' &&
+      css.rotate === 'none' && css.perspective === 'none' && css.transformStyle === 'flat' &&
+      css.backfaceVisibility === 'visible' && css.zoom === '1' &&
+      /^(?:system-ui|sans-serif|serif|monospace|Arial|"Times New Roman")$/i.test(css.fontFamily) &&
+      !css.unicodeBidi.includes('override') &&
+      css.opacity === '1' && css.filter === 'none' && css.backdropFilter === 'none' &&
+      css.mixBlendMode === 'normal' && css.backgroundImage === 'none' &&
+      (css.backgroundColor === 'rgba(0, 0, 0, 0)' || css.backgroundColor.startsWith('rgb(')) &&
+      css.maskImage === 'none' && css.webkitMaskBoxImageSource === 'none' &&
+      css.webkitBoxReflect === 'none' && css.textShadow === 'none' &&
+      css.webkitTextStrokeWidth === '0px' && css.textOverflow === 'clip' &&
+      css.offsetPath === 'none' && css.animationName === 'none'
+  }
+  // A range does not identify the glyphs painted by a first-line or first-letter rule.
+  let lineSelectors = []
+  function clipBounds(element, reachable = false, occluder = false) {
+    const root = document.scrollingElement || document.documentElement
+    const width = Math.max(innerWidth, root.scrollWidth)
+    let left = getComputedStyle(root).direction === 'rtl' ? innerWidth - width - scrollX : -scrollX
+    let right = left + width, top = -scrollY, bottom = top + Math.max(innerHeight, root.scrollHeight)
+    // A nested scroller can place a reachable anchor beyond the document edge.
+    // Recheck the actual bounds after scrollIntoView moves it into view.
+    if (reachable) { left = top = -Infinity; right = bottom = Infinity }
+    let hitTest = false, clipped = false, uncertain = false, transformed = false
+    const overflow = reachable ? ['clip', 'hidden'] : ['clip', 'hidden', 'auto', 'scroll']
+    let containingBlock
+    for (let el = element; el; el = el.parentElement) {
+      // Out-of-flow descendants escape intermediate overflow clips. For a
+      // possible cover, resume clipping at its layout containing block.
+      const outsideBlock = containingBlock !== undefined && el !== containingBlock
+      const css = getComputedStyle(el)
+      transformed ||= css.transform !== 'none' || css.scale !== 'none' || css.rotate !== 'none' ||
+        css.perspective !== 'none' || css.zoom !== '1' || css.offsetPath !== 'none'
+      if (occluder && outsideBlock) continue
+      if (!outsideBlock) containingBlock = ['absolute', 'fixed'].includes(css.position)
+        ? el.offsetParent : undefined
+      if (occluder) {
+        // Only narrow a possible cover by a whole, two-axis clipping box.
+        // Its viewport bounds include transforms. Client sizes do not.
+        if (['block', 'inline-block', 'flow-root', 'flex', 'inline-flex', 'grid', 'inline-grid'].includes(css.display) &&
+            ((overflow.includes(css.overflowX) && overflow.includes(css.overflowY)) ||
+            /\b(paint|content|strict)\b/.test(css.contain))) {
+          const rect = el.getBoundingClientRect()
+          left = Math.max(left, rect.left); right = Math.min(right, rect.right)
+          top = Math.max(top, rect.top); bottom = Math.min(bottom, rect.bottom)
+        }
+        continue
+      }
+      if (!supportedPaint(css)) uncertain = true
+      // Paint containment clips descendants even with visible overflow.
+      // Omit their text until we can establish the painted containment edge.
+      const paintContained = /\b(paint|content|strict)\b/.test(css.contain)
+      // Overflow on a non-replaced inline box does not create a scrollport.
+      const overflowBox = css.display !== 'inline'
+      const clipX = overflowBox && overflow.includes(css.overflowX)
+      const clipY = overflowBox && overflow.includes(css.overflowY)
+      // A rectangle cannot establish paint inside a curved overflow clip.
+      const roundedClip = overflowBox && [css.overflowX, css.overflowY].some(v => v !== 'visible') &&
+        [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius,
+         css.borderBottomRightRadius].some(radius => !/^0(?:px|%)?(?: 0(?:px|%)?)?$/.test(radius))
+      if (lineSelectors.some(selector => el.matches(selector))) uncertain = true
+      if (paintContained || roundedClip || (outsideBlock && (clipX || clipY))) uncertain = true
+      if (css.display === 'contents') continue
+      if (css.position === 'fixed') {
+        left = Math.max(left, 0); right = Math.min(right, innerWidth)
+        top = Math.max(top, 0); bottom = Math.min(bottom, innerHeight)
+      }
+      clipped ||= css.clipPath !== 'none' || css.clip !== 'auto' || clipX || clipY
+      // Client dimensions are local units. A transformed clip (including
+      // a transformed ancestor) cannot be compared directly to range rects.
+      if (clipped && (css.transform !== 'none' || css.scale !== 'none' ||
+          css.rotate !== 'none' || css.perspective !== 'none' || css.zoom !== '1')) uncertain = true
+      const rect = el.getBoundingClientRect()
+      // Resolve rectangular inset clips directly, including offscreen anchors.
+      // Let the browser hit-test nonrectangular painted shapes.
+      const inset = /^inset\(([^()]+)\)$/.exec(css.clipPath)
+      const sides = inset?.[1].split(/\s+/)
+      if (sides?.every(v => /^-?[\d.]+(?:px|%)?$/.test(v))) {
+        const [t, r = t, b = t, l = r] = sides
+        const length = (v, size) => parseFloat(v) * (v.endsWith('%') ? size / 100 : 1)
+        top = Math.max(top, rect.top + length(t, rect.height))
+        bottom = Math.min(bottom, rect.bottom - length(b, rect.height))
+        left = Math.max(left, rect.left + length(l, rect.width))
+        right = Math.min(right, rect.right - length(r, rect.width))
+      } else if (css.clipPath !== 'none') hitTest = true
+      if (css.clip !== 'auto') hitTest = true
+      if (paintContained || !outsideBlock && clipX) {
+        left = Math.max(left, rect.left + el.clientLeft)
+        right = Math.min(right, rect.right, rect.left + el.clientLeft + el.clientWidth)
+      }
+      if (paintContained || !outsideBlock && clipY) {
+        top = Math.max(top, rect.top + el.clientTop)
+        bottom = Math.min(bottom, rect.bottom, rect.top + el.clientTop + el.clientHeight)
+      }
+    }
+    return { left, right, top, bottom, hitTest, uncertain, transformed, element }
+  }
+  function intersects(rect, clip) {
+    const left = Math.max(rect.left, clip.left), right = Math.min(rect.right, clip.right)
+    const top = Math.max(rect.top, clip.top), bottom = Math.min(rect.bottom, clip.bottom)
+    if (left >= right || top >= bottom) return false
+    if (!clip.hitTest) return true
+    for (const x of [0.5, 0.01, 0.99]) {
+      for (const y of [0.5, 0.01, 0.99]) {
+        if (document.elementsFromPoint(left + x * (right-left), top + y * (bottom-top))
+          .some(el => clip.element.contains(el))) return true
+      }
+    }
+    return false
+  }
+  // Boxless anchors take their selectable area from rendered child fragments.
+  function* anchorFragments(element, reachable) {
+    function* fragments(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!textRendered(node.parentElement)) return
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const [index, rect] of Array.from(range.getClientRects()).entries())
+          yield { rect, host: node.parentElement, range, index }
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        if (getComputedStyle(node).display === 'contents') {
+          for (const child of node.childNodes) yield* fragments(child)
+        } else if (rendered(node)) {
+          for (const rect of node.getClientRects()) yield { rect, host: node }
+        }
+      }
+    }
+    for (const fragment of fragments(element)) {
+      const clip = clipBounds(fragment.host, reachable)
+      if (reachable) clip.hitTest = false
+      if (intersects(fragment.rect, clip)) yield { ...fragment, clip }
+    }
+  }
+  function isVisible(el, reachable = false) {
+    return !anchorFragments(el, reachable).next().done
+  }
+  function scrollAnchor(el) {
+    const fragment = anchorFragments(el, true).next().value
+    if (!fragment) return
+    if (!fragment.range) {
+      fragment.host.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      return
+    }
+    // A boxless host cannot scroll its text into view. Expose the selected
+    // line fragment in each scrollport, remeasuring after each inner scroll.
+    const root = document.scrollingElement
+    const offset = (start, end, min, max) => start < min ? start - min : Math.max(0, end - max)
+    for (let port = fragment.host.parentElement; port; port = port.parentElement) {
+      const rect = fragment.range.getClientRects()[fragment.index]
+      if (!rect) return
+      if (port === root) {
+        window.scrollBy({ left: offset(rect.left, rect.right, 0, innerWidth),
+          top: offset(rect.top, rect.bottom, 0, innerHeight), behavior: 'instant' })
+        break
+      }
+      const css = getComputedStyle(port)
+      if (!['auto', 'scroll'].includes(css.overflowX) && !['auto', 'scroll'].includes(css.overflowY)) continue
+      const bounds = port.getBoundingClientRect()
+      const left = bounds.left + port.clientLeft, top = bounds.top + port.clientTop
+      port.scrollBy({ left: offset(rect.left, rect.right, left, left + port.clientWidth),
+        top: offset(rect.top, rect.bottom, top, top + port.clientHeight), behavior: 'instant' })
+    }
+  }
+
+  // A range measures layout, including text behind redactions. Compare its
+  // rectangles with other rendered boxes, even those with pointer-events:none.
+  // An overlap need not be opaque: omit the run if we cannot prove its paint.
+  function plainInlineLabel(css) {
+    return css.fontStyle === 'normal' && css.display === 'inline' && css.position === 'static' && supportedPaint(css) &&
+      css.margin === '0px' && css.padding === '0px' && css.borderWidth === '0px' &&
+      css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.boxShadow === 'none' &&
+      css.clipPath === 'none' && css.clip === 'auto' && css.contain === 'none' &&
+      css.float === 'none' && css.textTransform === 'none' && css.webkitTextSecurity === 'none'
+  }
+  // A positioned word with no verified clip makes evidence incomplete. Keep
+  // other runs only when even its rightmost possible ink is off the document.
+  function offscreenWord(css, rect) {
+    const word = /^"([A-Za-z]{1,64})"$/.exec(css.content)?.[1]
+    if (!word || css.writingMode !== 'horizontal-tb' || css.direction !== 'ltr' ||
+        css.textIndent !== '0px' || css.textTransform !== 'none' || css.webkitTextSecurity !== 'none' ||
+        css.letterSpacing !== 'normal' || css.fontVariant !== 'normal' || css.fontSizeAdjust !== 'none' ||
+        css.fontStretch !== '100%' || css.fontFeatureSettings !== 'normal' ||
+        css.fontVariationSettings !== 'normal' || css.outlineStyle !== 'none' ||
+        css.padding !== '0px' || css.borderWidth !== '0px') return false
+    const ctx = document.createElement('canvas').getContext('2d')
+    if (!ctx) return false
+    ctx.direction = 'ltr'
+    ctx.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+    const ink = ctx.measureText(word)
+    return Math.ceil(ink.width) <= Math.ceil(rect.width) &&
+      rect.right + Math.ceil(ink.actualBoundingBoxRight) + 1 < -scrollX
+  }
+  function paintBoxes(details) {
+    if (details.boxes === undefined) details.boxes = collectPaintBoxes(details)
+    return details.boxes
+  }
+  // Subpixel ink can meet the next glyph in an ordinary inline formatting
+  // context. Keep adjacent runs on the same baseline together in that case.
+  function inlineContainer(el) {
+    while (el) {
+      const css = getComputedStyle(el)
+      if (!['inline', 'contents', 'inline-block'].includes(css.display)) return el
+      if (css.position !== 'static' || css.margin !== '0px' || css.transform !== 'none') return null
+      el = el.parentElement
+    }
+    return null
+  }
+  const inkMetrics = document.createElement('canvas').getContext('2d')
+  function literalInk(css, rect) {
+    // For a single ASCII word, matching advance and font metrics locate the
+    // baseline and ink inside its generated inline fragment.
+    const word = /^"( *[!-~]{1,64} *)"$/.exec(css.content)?.[1]
+    if (!inkMetrics || !word || word.includes('\\') || css.direction !== 'ltr' ||
+        css.writingMode !== 'horizontal-tb' || !css.font) return null
+    inkMetrics.font = css.font
+    inkMetrics.textAlign = 'left'
+    inkMetrics.direction = 'ltr'
+    const ink = inkMetrics.measureText(word)
+    if (Math.abs(ink.width - rect.width) > 1/32 ||
+        rect.height !== ink.fontBoundingBoxAscent + ink.fontBoundingBoxDescent) return null
+    const baseline = rect.top + ink.fontBoundingBoxAscent
+    return { left: rect.left - ink.actualBoundingBoxLeft, right: rect.left + ink.actualBoundingBoxRight,
+      top: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent }
+  }
+  // Counter values vary with scope. Bound the ink using the alphabet of the
+  // supported built-in styles, including decimal fallback and literal suffixes.
+  function counterInk(css, rect) {
+    const parts = css.content.match(/counter\([-\w]+(?:, (?:decimal|decimal-leading-zero|upper-roman))?\)|"[ .]*"/g)
+    if (!parts || parts.join(' ') !== css.content || !parts.some(p => p.startsWith('counter(')) ||
+        !css.font || css.direction !== 'ltr' || css.writingMode !== 'horizontal-tb') return null
+    inkMetrics.font = css.font
+    inkMetrics.direction = 'ltr'
+    inkMetrics.textAlign = 'left'
+    let left = rect.left, right = rect.right, top = rect.top, bottom = rect.bottom
+    for (const char of '0123456789-. ' + (css.content.includes('upper-roman') ? 'IVXLCDM' : '')) {
+      const m = inkMetrics.measureText(char)
+      if (rect.height !== m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) return null
+      left = Math.min(left, rect.left - m.actualBoundingBoxLeft)
+      right = Math.max(right, rect.right + m.actualBoundingBoxRight - m.width)
+      top = Math.min(top, rect.top + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent)
+      bottom = Math.max(bottom, rect.bottom - m.fontBoundingBoxDescent + m.actualBoundingBoxDescent)
+    }
+    return {left, right, top, bottom}
+  }
+  function adjacentInline(box, parent, rect, text) {
+    const line = box.line || box
+    if (!box.fringe || line.top !== rect.top || line.bottom !== rect.bottom ||
+        (box.advanceLeft !== rect.right && box.advanceRight !== rect.left)) return false
+    if (box.inline && box.inline === inlineContainer(parent)) return true
+    // Across separate boxes a subpixel fringe can touch the edge letter.
+    // Keep it only if its ink demonstrably extends past the overlap.
+    const letter = box.advanceRight === rect.left ? text?.at(0) : text?.at(-1)
+    if (!letter || !/^[a-z0-9]$/i.test(letter)) return false
+    const css = getComputedStyle(parent)
+    if (css.direction !== 'ltr' || css.textTransform !== 'none') return false
+    inkMetrics.font = css.font
+    const ink = inkMetrics.measureText(letter)
+    return ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight > 2 && rect.width >= ink.width
+  }
+  function collectPaintBoxes(details) {
+    const boxes = []
+    if (!inkMetrics) return null
+    const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT)
+    function addFragment(el, rect, clip, ink) {
+      const left = Math.max(rect.left, clip.left), right = Math.min(rect.right, clip.right)
+      const top = Math.max(rect.top, clip.top), bottom = Math.min(rect.bottom, clip.bottom)
+      if (right > left && bottom > top) boxes.push({ el, left, right, top, bottom, ...ink })
+    }
+    let visited = 0, children = 0
+    for (let el = walker.root; el; el = walker.nextNode()) {
+      if (el === measurementSheet.ownerNode) continue
+      if (++visited > 4096) return null
+      const hostStyle = getComputedStyle(el)
+      let boxHost = el
+      while (boxHost && getComputedStyle(boxHost).display === 'contents') boxHost = boxHost.parentElement
+      if (!boxHost?.checkVisibility({ opacityProperty: true })) continue
+      const clip = clipBounds(el, false, true)
+      if (hostStyle.display.includes('list-item')) {
+        const marker = getComputedStyle(el, '::marker')
+        if (marker.visibility === 'visible' && marker.content !== 'none' &&
+            (marker.content !== 'normal' || hostStyle.listStyleType !== 'none' || hostStyle.listStyleImage !== 'none')) {
+          // Plain outside markers end at the item's inline start. For other
+          // compositions the browser exposes no marker rectangle.
+          const plain = hostStyle.listStylePosition === 'outside' && hostStyle.direction === 'ltr' &&
+            hostStyle.writingMode === 'horizontal-tb' && hostStyle.listStyleImage === 'none' &&
+            (marker.content === 'normal' || /^"[A-Za-z0-9 .]+"$/.test(marker.content)) &&
+            marker.fontStyle === 'normal' && marker.textShadow === 'none' && !clipBounds(el).uncertain
+          if (!plain) return null
+          boxes.push({left: -Infinity, top: -Infinity, bottom: Infinity,
+            right: el.getBoundingClientRect().left + el.clientLeft + parseFloat(hostStyle.paddingLeft)})
+        }
+      }
+      for (const side of ['::before', '::after']) {
+        const css = getComputedStyle(el, side)
+        if (['none', 'normal'].includes(css.content) || css.display === 'none' ||
+            css.visibility !== 'visible' || css.opacity === '0') continue
+        if (css.display.includes('list-item') || css.boxShadow !== 'none') return null
+        if (css.content !== '""' && clip.transformed) return null
+        if (css.content !== '""' && plainInlineLabel(css)) {
+          const rect = pseudoRect(el, side, details)
+          if (!rect) return null
+          boxes.push({host: el, side, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom})
+          const ink = literalInk(css, rect) || counterInk(css, rect)
+          if (!ink) return null
+          boxes.push({ host: el, side, ...ink, line: rect,
+            fringe: Math.max(rect.left - ink.left, ink.right - rect.right) < 1,
+            inline: inlineContainer(el), advanceLeft: rect.left, advanceRight: rect.right })
+          continue
+        }
+        if (css.position === 'absolute' && supportedPaint(css)) {
+          const rect = pseudoRect(el, side, details)
+          if (rect && rect.right <= -scrollX && getComputedStyle(document.documentElement).direction === 'ltr' &&
+              !clipBounds(el).uncertain) {
+            // A box entirely left of the document can still paint overflowing
+            // glyphs. A rectangular clip on the pseudo itself bounds that ink.
+            if (css.clipPath === 'inset(0px)') continue
+            details.incomplete = true
+            if (offscreenWord(css, rect)) continue
+          }
+        }
+        if (css.content !== '""' && css.fontStyle !== 'normal') return null
+        // CSSOM has no range for generated glyphs. Only rely on host boxes
+        // for ordinary in-flow text or when the host clips its own paint.
+        if (css.content !== '""') {
+          const box = ['block', 'inline-block', 'flow-root'].includes(hostStyle.display)
+          const clipped = hostStyle.clipPath === 'inset(0px)' ||
+            (hostStyle.overflowX !== 'visible' && hostStyle.overflowY !== 'visible')
+          const inFlow = hostStyle.position === 'static' && el.clientWidth > 0 &&
+            el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+          if (!box || (!clipped && !inFlow)) return null
+        }
+        // Anonymous inline fragments can overflow their host. CSSOM cannot
+        // bound their painted backgrounds using the host's client rectangles.
+        if (css.position === 'static' && css.display === 'inline' &&
+            (css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.backgroundImage !== 'none')) return null
+        // Only plain inline generated text has predictable in-flow placement.
+        // CSSOM provides no bounds for other static generated boxes.
+        if (css.position === 'static' && css.display !== 'contents' &&
+            (css.display !== 'inline' || css.margin !== '0px' || css.padding !== '0px' ||
+             css.borderWidth !== '0px' || css.translate !== 'none' ||
+             css.rotate !== 'none' || css.scale !== 'none' || css.float !== 'none')) return null
+        if (css.position !== 'static' || css.transform !== 'none') {
+          const host = getComputedStyle(el)
+          if (css.content !== '""' || css.position !== 'absolute' || host.position !== 'relative' ||
+              css.transform !== 'none' || css.translate !== 'none' || css.scale !== 'none' ||
+              css.rotate !== 'none' || css.filter !== 'none' ||
+              css.outlineStyle !== 'none' || css.padding !== '0px' || css.borderWidth !== '0px' ||
+              css.inset !== '0px' || css.margin !== '0px') return null
+          const rect = el.getBoundingClientRect()
+          // Treat an empty inset overlay as a potential occluder of its host.
+          if (parseFloat(css.width) > rect.width || parseFloat(css.height) > rect.height) return null
+          boxes.push(rect)
+        }
+      }
+      // A hidden host can have an explicitly visible pseudo-element.
+      // SVG geometry excludes strokes, markers and other ink overflow.
+      // A clipped outer viewport bounds that ink. Otherwise omit evidence.
+      if (el instanceof SVGSVGElement && !el.ownerSVGElement &&
+          (hostStyle.overflowX === 'visible' || hostStyle.overflowY === 'visible')) return null
+      if (hostStyle.visibility !== 'visible') continue
+      const shadow = hostStyle.boxShadow
+      // Bound outer shadows in paint coordinates, including their blur fringe.
+      const shadows = []
+      if (shadow !== 'none') {
+        for (const part of shadow.replace(/\([^()]*\)/g, '').split(',')) {
+          if (part.includes('inset')) continue
+          const lengths = Array.from(part.matchAll(/(-?[\d.]+)px/g), match => Number(match[1]))
+          if (lengths.length !== 4) return null
+          shadows.push(lengths)
+        }
+        for (let parent = el; shadows.length && parent; parent = parent.parentElement) {
+          const css = getComputedStyle(parent)
+          if (css.transform !== 'none' || css.scale !== 'none' || css.rotate !== 'none' ||
+              css.zoom !== '1' || css.perspective !== 'none') return null
+        }
+      }
+      // In a flat parent with no perspective, this element's own affine
+      // matrix determines which face paints its direct text.
+      let hiddenBack = false
+      if (hostStyle.backfaceVisibility === 'hidden' && hostStyle.transform !== 'none' &&
+          hostStyle.display === 'inline-block' && hostStyle.rotate === 'none' &&
+          hostStyle.scale === 'none' && hostStyle.offsetPath === 'none' &&
+          el.parentElement && supportedPaint(getComputedStyle(el.parentElement))) {
+        const matrix = new DOMMatrixReadOnly(hostStyle.transform)
+        hiddenBack = matrix.m14 === 0 && matrix.m24 === 0 && matrix.m34 === 0 &&
+          matrix.m44 === 1 && matrix.inverse().m33 < 0
+      }
+      // Overflowing glyphs have range fragments even when their parent
+      // has no width. Include them as possible covers of other text runs.
+      for (const child of el.childNodes) {
+        if (++children > 8192) return null
+        if (child.nodeType !== Node.TEXT_NODE || !child.length) continue
+        const range = document.createRange()
+        range.selectNodeContents(child)
+        const fragments = range.getClientRects()
+        // Slanted ink can extend beyond the measured advance on either side.
+        if (fragments.length > 4096 || (fragments.length && hostStyle.fontStyle !== 'normal')) return null
+        if (!fragments.length || hiddenBack) continue
+        // Directional controls can reorder adjacent text across inline nodes.
+        if (/\p{Bidi_Control}/u.test(child.data)) return null
+        if (hostStyle.webkitTextFillColor === 'rgba(0, 0, 0, 0)' &&
+            hostStyle.textShadow === 'none' && hostStyle.webkitTextStrokeWidth === '0px') continue
+        // Range rectangles use viewport units. Local ink bearings cannot
+        // extend those bounds reliably through a transformed ancestor.
+        if (clip.transformed) {
+          addFragment(child, clip, clip)
+          continue
+        }
+        // Even upright glyphs can have negative side bearings. Include the ink
+        // beyond both advances in possible covers. Limit shaping work per node.
+        inkMetrics.font = hostStyle.font
+        inkMetrics.textAlign = 'left'
+        inkMetrics.direction = hostStyle.direction
+        // Combining marks and long, mixed wrapped runs can extend ink at
+        // interior line boundaries which two endpoint samples cannot bound.
+        if (/\p{Mark}/u.test(child.data) || (child.length > 256 && fragments.length > 1 &&
+            !/^(.)\1*$/su.test(child.data))) return null
+        const edges = child.length <= 256 ? [child.data] :
+          [child.substringData(0, 128), child.substringData(child.length - 128, 128)]
+        let leftInk = 0, rightInk = 0, topInk = 0, bottomInk = 0
+        for (const edge of edges) {
+          for (const word of edge.match(/\S+/gu) || []) {
+            const ink = inkMetrics.measureText(word)
+            topInk = Math.max(topInk, ink.actualBoundingBoxAscent - ink.fontBoundingBoxAscent)
+            bottomInk = Math.max(bottomInk, ink.actualBoundingBoxDescent - ink.fontBoundingBoxDescent)
+            leftInk = Math.max(leftInk, ink.actualBoundingBoxLeft)
+            rightInk = Math.max(rightInk, ink.actualBoundingBoxRight - ink.width)
+          }
+        }
+        const fringe = Math.max(leftInk, rightInk) < 1
+        const inline = fringe && inlineContainer(el)
+        for (const r of fragments) {
+          addFragment(child, { left: r.left - leftInk, right: r.right + rightInk,
+            top: r.top, bottom: r.bottom }, clip, { fringe, inline, advanceLeft: r.left, advanceRight: r.right })
+          if (topInk || bottomInk) addFragment(child, { left: r.left, right: r.right,
+            top: r.top - topInk, bottom: r.bottom + bottomInk }, clip, { verticalInk: true })
+          if (boxes.length > 4096) return null
+        }
+      }
+      for (const r of el.getClientRects()) {
+        addFragment(el, r, clip)
+        for (const [x, y, blur, spread] of shadows) {
+          const extent = spread + Math.ceil(3 * blur)
+          // Outer shadows can paint behind overflowing descendant text.
+          boxes.push({ interior: interiorRect(hostStyle, r), left: r.left + x - extent, right: r.right + x + extent,
+            top: r.top + y - extent, bottom: r.bottom + y + extent })
+        }
+        if (boxes.length > 4096) return null
+      }
+    }
+    return boxes
+  }
+
+  // Limit the range before measuring it, including when only part of a line is painted.
+  // Share the inspection budget across nodes. For preceding context start at the end.
+  function capture(element, limit, details, backwards = false, boundary = null, { generated } = {}) {
+    const parts = []
+    let remaining = 4 * limit, nodes = 0, truncated = false
+    if (element && hostRendered(element) && (!boundary || (element !== boundary && element.contains(boundary)))) {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+      let boxes
+      let lastBlock
+      function append(text, parent) {
+        if (!text) return
+        let block = parent
+        while (block !== element && ['inline', 'contents'].includes(getComputedStyle(block).display)) block = block.parentElement
+        if (lastBlock && lastBlock !== block) parts.push(' ')
+        parts.push(text)
+        lastBlock = block
+      }
+      // Emit pseudo text on entry and exit, in the same order as authored text.
+      const open = []
+      function generatedAt(host, side) {
+        const text = generated?.get(host)?.[side]
+        if (text) append(text, host)
+      }
+      if (generated?.has(element)) {
+        open.push(element)
+        generatedAt(element, 'before')
+      }
+      function advance() {
+        if (boundary) return advanceContext()
+        return walker.nextNode()
+      }
+      // Context walks visit both edges of each element. In reverse order
+      // ::after comes first, followed by children, then ::before.
+      let cursor = boundary, leaving = true
+      const contextRuns = new Map()
+      function advanceContext() {
+        while (cursor && cursor !== element) {
+          if (++nodes > 6144 || !remaining) { truncated = true; return null }
+          const sibling = backwards ? cursor.previousSibling : cursor.nextSibling
+          const child = backwards ? cursor.lastChild : cursor.firstChild
+          if (!leaving && child) { cursor = child }
+          else if (!leaving) leaving = true
+          else if (sibling) { cursor = sibling; leaving = false }
+          else { cursor = cursor.parentNode; leaving = true }
+          if (cursor.nodeType === Node.TEXT_NODE && !leaving) return cursor
+          if (cursor.nodeType !== Node.ELEMENT_NODE) continue
+          const side = backwards === leaving ? 'before' : 'after'
+          const anchor = cursor.closest('button,[data-scena-anchor]')
+          const pseudo = getComputedStyle(cursor, '::' + side)
+          if (hostRendered(cursor, false)) {
+            if (!['none', 'normal', '""'].includes(pseudo.content) && pseudo.display !== 'none' &&
+                pseudo.visibility === 'visible' && pseudo.opacity !== '0') {
+              // Bound repeated whole-document counter resolution per side.
+              if (anchor && !anchor.contains(boundary) && !contextRuns.has(anchor) && contextRuns.size < 8)
+                contextRuns.set(anchor, measureGenerated(anchor, details))
+              const run = contextRuns.get(anchor)?.get(cursor)?.[side]
+              if (run === undefined) details.incomplete = true
+              else if (run) { append(run, cursor); remaining -= Math.min(remaining, run.length) }
+            }
+            if (rendered(cursor) && getComputedStyle(cursor).display.includes('list-item') &&
+                getComputedStyle(cursor, '::marker').content !== 'none') details.incomplete = true
+          }
+          if (!leaving && cursor.nodeName === 'BR' && rendered(cursor)) parts.push(' ')
+        }
+        return null
+      }
+      let node = boundary ? advanceContext() : walker.nextNode()
+      while (node) {
+        if (!remaining || (!boundary && ++nodes > 2048)) { truncated = true; break }
+        if (generated) {
+          while (open.length && !open.at(-1).contains(node)) generatedAt(open.pop(), 'after')
+          if (generated.has(node)) {
+            open.push(node)
+            generatedAt(node, 'before')
+          }
+        }
+        if (node.nodeName === 'BR' && rendered(node)) parts.push(' ')
+        const parent = node.parentElement
+        if (node.nodeType === Node.TEXT_NODE && parent && textRendered(parent) &&
+            !parent.closest('script,style,noscript,template,input,textarea,select,output,[contenteditable]:not([contenteditable="false"])')) {
+          const clip = clipBounds(parent)
+          if (parent.closest('svg') || clip.uncertain || clip.hitTest || getComputedStyle(parent).webkitTextSecurity !== 'none') {
+            details.incomplete = true
+            node = advance()
+            continue
+          }
+          const count = Math.min(remaining, node.length)
+          let start = backwards ? node.length - count : 0
+          let end = start + count
+          if (count < node.length) {
+            if (backwards && /[\uDC00-\uDFFF]/.test(node.substringData(start, 1))) start++
+            if (!backwards && end && /[\uD800-\uDBFF]/.test(node.substringData(end - 1, 1))) end--
+          }
+          const range = document.createRange()
+          range.setStart(node, start)
+          range.setEnd(node, end)
+          const rects = Array.from(range.getClientRects()).filter(r => r.width && r.height)
+          if (rects.some(r => intersects(r, clip))) {
+            remaining -= count
+            if (count < node.length) truncated = true
+            if (boxes === undefined) boxes = paintBoxes(details)
+            if (!boxes || boxes.some(box => !box.el?.contains(node) && rects.some(r =>
+                box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top &&
+                !adjacentInline(box, parent, r, rects.length === 1 && count === node.length ? node.data : null) &&
+                !(box.interior && r.left >= box.interior.left && r.right <= box.interior.right &&
+                  r.top >= box.interior.top && r.bottom <= box.interior.bottom)))) {
+              details.incomplete = true
+              node = advance()
+              continue
+            }
+            const chunk = node.substringData(start, end - start)
+            const contained = r => r.left >= clip.left && r.right <= clip.right &&
+              r.top >= clip.top && r.bottom <= clip.bottom
+            const backdrop = contrastBounds(parent)
+            const contrasts = r => backdrop === null || backdrop.some(b =>
+              r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom)
+            const fullyVisible = rects.every(contained)
+            if (fullyVisible && !rects.every(contrasts)) {
+              details.incomplete = true
+              node = advance()
+              continue
+            }
+            if (getComputedStyle(parent).textTransform !== 'none') {
+              // innerText uses the browser's language and casing rules. Only use
+              // it when this measured range covers the entire visible leaf.
+              if (parent instanceof HTMLElement && parent.getClientRects().length && parent.childNodes.length === 1 &&
+                  parent.firstChild === node && count === node.length && fullyVisible) {
+                append(parent.innerText, parent)
+              } else details.incomplete = true
+            } else if (fullyVisible) {
+              append(chunk, parent)
+            } else {
+              let visible = ''
+              for (const char of chunk) {
+                range.setStart(node, start)
+                start += char.length
+                range.setEnd(node, start)
+                const glyph = Array.from(range.getClientRects()).filter(r => r.width && r.height)
+                if (glyph.length && glyph.every(r => contained(r) && contrasts(r))) visible += char
+                else if (glyph.some(r => intersects(r, clip))) details.incomplete = true
+              }
+              append(visible, parent)
+            }
+          }
+        }
+        node = advance()
+      }
+      if (!node) while (open.length) generatedAt(open.pop(), 'after')
+    }
+    if (backwards) parts.reverse()
+    const chars = Array.from(parts.join('').replace(/\s+/gu, ' ').trim())
+    return { value: (backwards ? chars.slice(-limit) : chars.slice(0, limit)).join(''),
+      truncated: truncated || chars.length > limit }
+  }
+  const anchorId = el => el?.getAttribute('data-scena-anchor') || el?.id
+  // CSS anchor positioning exposes the pseudo's actual layout bounds. Only
+  // the bridge stylesheet changes. Authored selectors and children stay intact.
+  const measuring = 'data-scena-measure-' + crypto.randomUUID()
+  function pseudoRect(host, side, details) {
+    details.rects ??= new Map()
+    if (!details.rects.has(host)) details.rects.set(host, new Map())
+    const sides = details.rects.get(host)
+    if (!sides.has(side)) sides.set(side, measurePseudoRect(host, side))
+    return sides.get(side)
+  }
+  function measurePseudoRect(host, side) {
+    if (!CSS.supports('left', 'anchor(left)')) return null
+    // Only lift the probe out of a normally hidden, metadata-only head.
+    // A direct text node could otherwise change the authored layout.
+    const head = document.head
+    if (!head || head.childNodes.length > 2048 || getComputedStyle(head).display !== 'none' ||
+        Array.from(head.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) return null
+    const path = []
+    for (let el = host; el; el = el.parentElement) {
+      if (path.length >= 128) return null
+      const index = el.parentElement ? Array.prototype.indexOf.call(el.parentElement.children, el) + 1 : 1
+      path.unshift(`:nth-child(${index})`)
+    }
+    const sheet = measurementSheet
+    const rule = sheet.insertRule(`:root${path.join('>')}${side}{anchor-name:--${measuring}!important}`)
+    try {
+      // Temporarily generate the probe's box. Suppress the other head
+      // children while the CSSOM read runs, then restore the authored layout.
+      const probe = sheet.insertRule(`@media all {
+        head{display:contents!important}
+        head > :not([${measuring}]){display:none!important}
+        head::before, head::after{content:none!important}
+      }`, sheet.cssRules.length)
+      try {
+        const rect = sheet.ownerNode.getBoundingClientRect()
+        return rect.width && rect.height ? rect : null
+      } finally { sheet.deleteRule(probe) }
+    } finally { sheet.deleteRule(rule) }
+  }
+  // Counter instances live in sibling scopes. Children inherit the instances
+  // (so increments propagate), while a nested reset creates a local instance.
+  function resolveCounters(pending, names, details) {
+    let visited = 0
+    let scopeUncertain = false
+    function apply(style, scope) {
+      for (const prop of ['counterReset', 'counterIncrement', 'counterSet']) {
+        const tokens = style[prop].split(/\s+/)
+        for (let i = 0; i < tokens.length; i++) {
+          const reversed = /^reversed\(([^)]+)\)$/.exec(tokens[i])
+          const name = reversed ? reversed[1] : tokens[i]
+          const value = /^-?\d+$/.test(tokens[i + 1]) ? Number(tokens[++i]) : Number(prop === 'counterIncrement')
+          if (!names.has(name)) continue
+          if (prop === 'counterReset' || !scope.has(name)) scope.set(name, { value: 0 })
+          const counter = scope.get(name)
+          if (reversed) counter.value = undefined
+          else if (prop === 'counterIncrement') {
+            if (counter.value !== undefined) counter.value += value
+          }
+          else counter.value = value
+        }
+      }
+    }
+    function visit(el, scope) {
+      if (++visited > 4096) return
+      const style = getComputedStyle(el)
+      if (style.display === 'none') return
+      // Style containment establishes counter scopes outside this resolver's subset.
+      if (/\b(style|content|strict)\b/.test(style.contain)) scopeUncertain = true
+      apply(style, scope)
+      const children = new Map(scope)
+      function pseudo(which) {
+        const style = getComputedStyle(el, '::' + which)
+        if (style.display !== 'none' && !['none', 'normal'].includes(style.content)) apply(style, children)
+        const pair = pending.get(el)
+        const render = pair?.get(which)
+        if (render) {
+          if (scopeUncertain) details.incomplete = true
+          else render(children)
+          pair.delete(which)
+          if (!pair.size) pending.delete(el)
+        }
+      }
+      pseudo('before')
+      for (const child of el.children) {
+        if (!pending.size || visited >= 4096) return
+        visit(child, children)
+      }
+      pseudo('after')
+    }
+    visit(document.documentElement, new Map())
+    if (pending.size) details.incomplete = true
+  }
+  function labelTokens(content) {
+    const token = /\s*(?:"((?:[^"\\]|\\.)*)"|counter\(\s*([-\w]+)(?:,\s*(decimal|decimal-leading-zero))?\s*\))/gsy
+    const parts = []
+    while (token.lastIndex < content.length) {
+      if (content.slice(token.lastIndex).trimStart().startsWith('/')) break
+      const match = token.exec(content)
+      // The browser maintains list-item through HTML numbering and implicit increments.
+      if (!match || match[2] === 'list-item') return
+      parts.push(match)
+    }
+    return parts
+  }
+  function formatLabel(parts, counters) {
+    return parts.map(([, literal, counter, format]) => {
+      if (counter) {
+        const value = counters.get(counter)?.value ?? 0
+        return format === 'decimal-leading-zero' && Math.abs(value) < 10
+          ? (value < 0 ? '-0' : '0') + Math.abs(value) : String(value)
+      }
+      return literal.replace(/\\([0-9a-f]{1,6}\s?|.)/gis, (_, escape) => {
+        if (!/^[0-9a-f]/i.test(escape)) return escape
+        const code = parseInt(escape, 16)
+        return code && code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD'
+      })
+    }).join('')
+  }
+  function measureGenerated(el, details) {
+    const pending = new Map(), names = new Set(), generated = new Map()
+    let boxes
+    let budget = 8000
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+    let node = el
+    for (let n = 0; node && n < 2048; n++, node = walker.nextNode()) {
+      if (node.nodeType !== Node.ELEMENT_NODE || !hostRendered(node, false)) continue
+      if (rendered(node) && node.matches('canvas,img,svg,video,audio,object,embed,iframe,math,input,select,textarea,meter,progress')) {
+        details.incomplete = true
+      }
+      if (getComputedStyle(node).display.includes('list-item') && rendered(node)) {
+        const marker = getComputedStyle(node, '::marker')
+        if (marker.content !== 'none' && (marker.content !== 'normal' ||
+            marker.listStyleType !== 'none' || marker.listStyleImage !== 'none')) details.incomplete = true
+      }
+      for (const side of ['before', 'after']) {
+        const host = node
+        const css = getComputedStyle(host, '::' + side)
+        if (['none', 'normal'].includes(css.content) || css.display === 'none' ||
+            css.visibility !== 'visible' || css.opacity === '0') continue
+        if (css.content === '""') continue
+        // Visibility can be restored on a pseudo-element independently of its
+        // host. The hidden host cannot establish its generated text backdrop.
+        if (getComputedStyle(host).visibility !== 'visible') {
+          details.incomplete = true
+          continue
+        }
+        const rect = pseudoRect(host, '::' + side, details)
+        const clip = clipBounds(host)
+        if (rect && !intersects(rect, clip)) {
+          if (!plainInlineLabel(css) && css.clipPath !== 'inset(0px)') details.incomplete = true
+          continue
+        }
+        const parts = labelTokens(css.content)
+        const backdrop = contrastBounds(host)
+        const contains = bounds => rect.left >= bounds.left && rect.top >= bounds.top &&
+          rect.right <= bounds.right && rect.bottom <= bounds.bottom
+        if (!parts || !rect || !plainInlineLabel(css) ||
+            css.webkitTextFillColor !== getComputedStyle(host).webkitTextFillColor ||
+            clip.uncertain || clip.hitTest ||
+            !contains(clip) || (backdrop && !backdrop.some(contains))) {
+          details.incomplete = true
+          continue
+        }
+        if (boxes === undefined) boxes = paintBoxes(details)
+        const ink = literalInk(css, rect)
+        if (!boxes || boxes.some(b => !b.el?.contains(host) && !(b.host === host && b.side === '::' + side) &&
+            b.left < rect.right && b.right > rect.left && b.top < rect.bottom && b.bottom > rect.top &&
+            !(b.verticalInk && ink && (b.bottom <= ink.top || b.top >= ink.bottom)) &&
+            !adjacentInline(b, host, rect) &&
+            !(b.interior && contains(b.interior)))) {
+          details.incomplete = true
+          continue
+        }
+        function measure(counters) {
+          if (parts.some(([, , name]) => counters?.has(name) && counters.get(name).value === undefined)) {
+            details.incomplete = true
+            return
+          }
+          const label = formatLabel(parts, counters)
+          if (label.length > budget) { details.incomplete = true; return }
+          budget -= label.length
+          if (!generated.has(host)) generated.set(host, {})
+          generated.get(host)[side] = label
+        }
+        const counters = parts.map(match => match[2]).filter(Boolean)
+        if (counters.length) {
+          for (const name of counters) names.add(name)
+          if (!pending.has(host)) pending.set(host, new Map())
+          pending.get(host).set(side, measure)
+        } else measure()
+
+      }
+    }
+    if (pending.size) resolveCounters(pending, names, details)
+    return generated
+  }
+  // A new CSS paint feature must not silently expand automatic evidence.
+  // CSSOM expands shorthands, so derive the property names from the browser.
+  const declarations = document.createElement('span').style
+  declarations.cssText = `
+    display:block; position:relative; inset:0; margin:0; padding:0;
+    width:1px; height:1px; overflow:hidden; clip:auto; clip-path:none; contain:none;
+    border-radius:0; visibility:visible; opacity:1; pointer-events:auto;
+    color:black; background:white; box-shadow:none; font:16px system-ui; line-height:1;
+    white-space:normal; text-transform:none; -webkit-text-security:none;
+    content:normal; counter-reset:none; counter-increment:none; counter-set:none;
+    filter:none; mask-image:none; transform:none; transform-origin:center;
+    backface-visibility:visible; perspective:none; transform-style:flat;
+    translate:none; rotate:none; scale:none
+  `
+  const supportedProperties = new Set(declarations)
+  // The service flags possible parser-created roots before author code runs.
+  // Dynamic root construction can also hide paint from the document walker.
+  // Record that uncertainty when the browser API runs, without probing hosts.
+  let uncertainComposition = document.currentScript.hasAttribute('data-opaque-composition')
+  function trackComposition(api, name, parsesMarkup = false) {
+    const original = api[name]
+    if (typeof original !== 'function') return
+    api[name] = function (...args) {
+      if (!parsesMarkup || typeof args[0] !== 'string' || /shadowrootmode/i.test(args[0]))
+        uncertainComposition = true
+      return Reflect.apply(original, this, args)
+    }
+  }
+  trackComposition(Element.prototype, 'attachShadow')
+  for (const api of [Element.prototype, ShadowRoot.prototype, Document]) {
+    for (const name of Object.getOwnPropertyNames(api)) {
+      if (/^(?:set|parse|stream|append|prepend).*HTML/.test(name))
+        trackComposition(api, name, !name.startsWith('stream'))
+    }
+  }
+  trackComposition(DOMParser.prototype, 'parseFromString', true)
+  for (const name of ['write', 'writeln']) trackComposition(Document.prototype, name)
+  function boundedFilter(css) {
+    // Opacity affects its subtree but cannot extend paint beyond its bounds.
+    return css.filter === 'none' || /^opacity\([\d.]+%?\)$/.test(css.filter)
+  }
+  function supportedScene() {
+    if (uncertainComposition || document.getAnimations().length) return false
+    lineSelectors = []
+    let budget = 8192
+    const supported = style => {
+      for (const property of style) {
+        if (--budget < 0 || !supportedProperties.has(property)) return false
+      }
+      return true
+    }
+    // Font faces can substitute unrelated or empty glyphs for source characters.
+    if (document.fonts.size || document.adoptedStyleSheets.length ||
+        CSS.highlights?.size) return false
+    for (const sheet of document.styleSheets) {
+      if (sheet.disabled || sheet === measurementSheet) continue
+      let rules
+      try { rules = sheet.cssRules } catch { return false }
+      for (const rule of rules) {
+        if (--budget < 0 || !(rule instanceof CSSStyleRule) || rule.cssRules.length ||
+            /::(?!before\b|after\b|marker\b|first-line\b|first-letter\b)/i.test(rule.selectorText) ||
+            !supported(rule.style)) return false
+        if (/:first-(?:line|letter)\b/i.test(rule.selectorText)) {
+          // Accept a single host selector. Complex selector lists are outside
+          // the automatic capture subset.
+          const host = /^([^,]+?)?::?first-(?:line|letter)$/i.exec(rule.selectorText)
+          if (!host) return false
+          lineSelectors.push((host[1] || '') + ':is(*)')
+        }
+      }
+    }
+    const nodes = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT)
+    for (let el = document.documentElement; el; el = nodes.nextNode()) {
+      if (--budget < 0 || el.shadowRoot || (el.style && !supported(el.style))) return false
+      const css = getComputedStyle(el)
+      if (!boundedFilter(css)) return false
+      for (const side of ['::before', '::after', '::marker']) {
+        if (!boundedFilter(getComputedStyle(el, side))) return false
+      }
+    }
+    return true
+  }
+  let canvasColors
+  let measurementSheet
+  function evidence(el, details = {}) {
+    if (!supportedScene()) {
+      return { anchor: anchorId(el), label: '', quote: '', before: '', after: '', incomplete: true, truncated: false }
+    }
+    // Read Canvas on the bridge's existing stylesheet element. CSSOM rule
+    // edits do not deliver DOM mutations to artifact observers.
+    const sample = measurementSheet.ownerNode
+    canvasColors = ['inherit', 'only light', 'only dark'].map(scheme => {
+      const rule = measurementSheet.insertRule(`[${measuring}][${measuring}] {color:Canvas!important;color-scheme:${scheme}!important}`)
+      try { return getComputedStyle(sample).color }
+      finally { measurementSheet.deleteRule(rule) }
+    })
+    const generated = measureGenerated(el, details)
+    const quote = capture(el, 2000, details, false, null, { generated })
+    const previous = capture(document.body, 256, details, true, el)
+    const next = capture(document.body, 256, details, false, el)
+    const chars = Array.from(quote.value)
+    return { anchor: anchorId(el), label: chars.slice(0, 256).join(''), quote: quote.value,
+      before: previous.value, after: next.value,
+      ...(details.incomplete ? { incomplete: true } : {}),
+      truncated: quote.truncated || chars.length > 256 || previous.truncated || next.truncated }
+  }
+  let highlightState
+  let highlightFrame, previousHighlight
+  function positionHighlight() {
+    if (!highlighted?.isConnected) highlighted = null
+    const rect = highlighted && anchorFragments(highlighted, false).next().value?.rect
+    const box = rect ? [rect.x, rect.y, rect.width, rect.height] : null
+    const hint = rect && highlightState === 'hover' ? anchorId(highlighted).slice(0, 48) : ''
+    const key = JSON.stringify([box, hint])
+    if (key !== previousHighlight) {
+      previousHighlight = key
+      send({ type: 'highlight', box, hint })
+    }
+    if (highlighted) highlightFrame = requestAnimationFrame(positionHighlight)
+  }
+  function highlight(el, state) {
+    cancelAnimationFrame(highlightFrame)
+    highlighted = el
+    highlightState = state
+    positionHighlight()
+  }
+  const measurementStyle = document.createElement('style')
+  measurementStyle.setAttribute(measuring, '')
+  measurementStyle.popover = 'manual'
+  measurementStyle.textContent = `[${measuring}]{all:initial!important;display:block!important;
+    position:fixed!important;position-anchor:--${measuring}!important;left:anchor(left,0px)!important;
+    top:anchor(top,0px)!important;width:anchor-size(width,0px)!important;height:anchor-size(height,0px)!important;
+    visibility:hidden!important;pointer-events:none!important;overflow:hidden!important}
+    [${measuring}]::backdrop{display:none!important}`
+  document.head.append(measurementStyle)
+  // The queued toggle can run after authored startup listeners register.
+  // Keep events from this private measurement element inside the bridge.
+  for (const type of ['beforetoggle', 'toggle']) {
+    window.addEventListener(type, event => {
+      if (event.target === measurementStyle) event.stopImmediatePropagation()
+    }, true)
+  }
+  measurementStyle.showPopover()
+  measurementSheet = measurementStyle.sheet
+
+  addEventListener('message', event => {
+    if (event.source !== parent || typeof event.data !== 'string' || event.data.length > 32768) return
+    let msg
+    try { msg = JSON.parse(event.data) } catch { return }
+    if (!msg || msg.generation !== generation || typeof msg.document !== 'string' || msg.document.length !== 36) return
+    if (msg.type === 'hello' && !documentId) {
+      lifetimePort = event.ports[0]
+      documentId = msg.document
+      send(blocked ? { type: 'blocked', resource: blocked } : { type: 'ready' })
+      return
+    }
+    if (msg.document !== documentId) return
+    if (msg.type === 'mode') {
+      inspect = msg.inspect === true
+      tap = null
+      if (inspect) navigate(1, true)
+      else highlight(null)
+    }
+    const reveal = msg.type === 'reveal'
+    if ((reveal || msg.type === 'observe') && msg.target) {
+      const matches = Array.from(document.querySelectorAll('[data-scena-anchor]'))
+        .filter(el => anchorId(el) === msg.target.anchor)
+      if (reveal) highlight(null)
+      let status = 'removed'
+      if (matches.length > 1) status = 'ambiguous'
+      else if (matches.length) {
+        const [el] = matches
+        const scrollPositions = []
+        if (reveal && isVisible(el, true)) {
+          for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+            if (parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth)
+              scrollPositions.push([parent, parent.scrollLeft, parent.scrollTop])
+          }
+          scrollAnchor(el)
+        }
+        if (!isVisible(el)) status = 'hidden'
+        else {
+          const current = evidence(el)
+          if (current.quote && !current.incomplete && !msg.target.incomplete && ['label', 'quote', 'before', 'after', 'truncated'].every(key => current[key] === msg.target[key])) {
+            if (reveal) {
+              highlight(el, 'locked')
+              scrollAnchor(el)
+            }
+            status = 'attached'
+          } else status = 'ambiguous'
+        }
+        if (status !== 'attached') {
+          for (const [parent, left, top] of scrollPositions) parent.scrollTo({ left, top, behavior: 'instant' })
+        }
+      }
+      send({ type: reveal ? 'attachment' : 'observation', request: msg.request, status })
+    }
+  })
+
+  function candidate(event, point) {
+    const el = event.target.closest?.('[data-scena-anchor]')
+    const id = anchorId(el)
+    return id && Array.from(id).length <= 256 && isVisible(el) && exposed(el, point) ? el : null
+  }
+  for (const type of ['pointermove','pointerrawupdate','pointerover','pointerout','pointerenter','pointerleave',
+                       'mousemove','mouseover','mouseout','mouseenter','mouseleave']) {
+    addEventListener(type, event => {
+      if (!inspect) return
+      event.stopImmediatePropagation()
+      if (type === 'pointermove' && highlightState !== 'locked')
+        highlight(candidate(event, event), 'hover')
+    }, true)
+  }
+  function exposed(el, point) {
+    // Hit-test pointer-transparent covers as well. Restore authored input
+    // behavior synchronously, before dispatch returns to the artifact.
+    const rule = measurementSheet.insertRule(`*, *::before, *::after {pointer-events:auto!important}`)
+    try {
+      return point ? el.contains(document.elementFromPoint(point.clientX, point.clientY)) : hitTestAnchor(el)
+    }
+    finally { measurementSheet.deleteRule(rule) }
+  }
+  function hitTestAnchor(el) {
+    for (const { rect, clip } of anchorFragments(el, false)) {
+      const left = Math.max(0, rect.left, clip.left), right = Math.min(innerWidth, rect.right, clip.right)
+      const top = Math.max(0, rect.top, clip.top), bottom = Math.min(innerHeight, rect.bottom, clip.bottom)
+      if (left >= right || top >= bottom) continue
+      for (const x of [0.5, 0.1, 0.9]) {
+        for (const y of [0.5, 0.1, 0.9]) {
+          if (el.contains(document.elementFromPoint(left + x * (right-left), top + y * (bottom-top)))) return true
+        }
+      }
+    }
+    return false
+  }
+  function navigate(direction, first = false) {
+    const anchors = Array.from(document.querySelectorAll('[data-scena-anchor]'))
+    const index = first ? -1 : anchors.indexOf(highlighted)
+    const start = index < 0 && direction < 0 ? 0 : index
+    for (let step = 1; step <= anchors.length; step++) {
+      const el = anchors[(start + step * direction + anchors.length) % anchors.length]
+      const id = anchorId(el)
+      if (!id || Array.from(id).length > 256 || !isVisible(el, true)) continue
+      scrollAnchor(el)
+      if (exposed(el)) {
+        highlight(el, 'hover')
+        return
+      }
+    }
+    highlight(null)
+  }
+
+  let tap
+  for (const type of ['touchstart','touchmove','touchend','touchcancel']) {
+    addEventListener(type, event => {
+      if (!inspect) return
+      event.stopImmediatePropagation()
+      const point = event.changedTouches[0]
+      if (type === 'touchstart') {
+        tap = event.touches.length === 1
+          ? { el: candidate(event, point), id: point.identifier, x: point.clientX, y: point.clientY } : null
+      } else if (type === 'touchcancel' || !tap || point.identifier !== tap.id ||
+                 Math.hypot(tap.x - point.clientX, tap.y - point.clientY) > 8) {
+        tap = null
+      } else if (type === 'touchend') {
+        const el = tap.el
+        tap = null
+        if (el && event.touches.length === 0 && exposed(el, point)) {
+          event.preventDefault()
+          highlight(el, 'locked')
+          send({ type: 'pick', target: evidence(el) })
+        }
+      }
+    }, { capture: true, passive: type !== 'touchend' })
+  }
+  addEventListener('pointercancel', () => { tap = null }, true)
+  for (const type of ['pointerdown','pointerup','mousedown','mouseup','click','auxclick','dblclick','keydown','keyup']) {
+    addEventListener(type, event => {
+      if (!inspect) return
+      if (type.startsWith('key') && !['Enter',' ','ArrowDown','ArrowUp','Escape'].includes(event.key)) return
+      event.stopImmediatePropagation()
+      event.preventDefault()
+      if (type === 'keydown' && event.key === 'Escape') {
+        inspect = false
+        highlight(null)
+        send({ type: 'browse' })
+        return
+      }
+      if (type === 'keydown' && ['ArrowDown','ArrowUp'].includes(event.key)) {
+        navigate(event.key === 'ArrowDown' ? 1 : -1)
+        return
+      }
+      if (type !== 'click' && !(type === 'keydown' && event.key === 'Enter')) return
+      const el = type === 'keydown' ? highlighted : candidate(event, event.detail ? event : null)
+      if (!el || (type === 'keydown' && !exposed(el))) return
+      highlight(el, 'locked')
+      send({ type: 'pick', target: evidence(el) })
+    }, true)
+  }
 })()
 </script>

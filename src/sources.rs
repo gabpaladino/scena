@@ -1,0 +1,286 @@
+use crate::{portable, store::Store};
+use anyhow::Result;
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use std::{
+    collections::{HashMap, HashSet},
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+use tokio::sync::{broadcast, mpsc};
+
+#[derive(Clone)]
+struct Registration {
+    review: String,
+    watched_parent: Arc<Mutex<Option<(u64, u64)>>>,
+    reconciled: Arc<tokio::sync::Mutex<bool>>,
+}
+
+struct DirectoryWatches {
+    watcher: Option<RecommendedWatcher>,
+    parents: HashMap<PathBuf, (u64, u64)>,
+}
+
+pub struct Sources {
+    updates: broadcast::Sender<String>,
+    overflow: Arc<AtomicBool>,
+    watches: Mutex<DirectoryWatches>,
+    registered: tokio::sync::Mutex<HashMap<PathBuf, Registration>>,
+}
+
+impl Sources {
+    pub fn new(
+        updates: broadcast::Sender<String>,
+    ) -> (Self, mpsc::Receiver<notify::Result<Event>>) {
+        let (tx, rx) = mpsc::channel(256);
+        let overflow = Arc::new(AtomicBool::new(false));
+        let full = overflow.clone();
+        let watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+            if !matches!(&event, Ok(ev) if matches!(ev.kind, EventKind::Access(_)))
+                && let Err(mpsc::error::TrySendError::Full(_)) = tx.try_send(event)
+            {
+                full.store(true, Ordering::Release);
+            }
+        })
+        .inspect_err(|error| eprintln!("Source monitoring unavailable: {error}"))
+        .ok();
+        (
+            Self {
+                updates,
+                overflow,
+                watches: Mutex::new(DirectoryWatches {
+                    watcher,
+                    parents: HashMap::new(),
+                }),
+                registered: Default::default(),
+            },
+            rx,
+        )
+    }
+
+    fn watch(&self, source: &Path) -> Option<(u64, u64)> {
+        let mut watches = self.watches.lock().unwrap();
+        let DirectoryWatches { watcher, parents } = &mut *watches;
+        let watcher = watcher.as_mut()?;
+        let parent = source.parent()?;
+        let identity = parent_identity(source);
+        if parents.get(parent).copied() == identity {
+            return identity;
+        }
+        if parents.remove(parent).is_some() {
+            // Notify removes by its stored descriptor even after the path moves.
+            if let Err(error) = watcher.unwatch(parent) {
+                eprintln!("Source unwatch: {error}");
+            }
+        }
+        let identity = identity?;
+        watcher
+            .watch(parent, RecursiveMode::NonRecursive)
+            .inspect_err(|error| eprintln!("Source watch: {error}"))
+            .ok()?;
+        parents.insert(parent.to_owned(), identity);
+        Some(identity)
+    }
+
+    pub async fn register(&self, store: &Store, path: PathBuf) -> Result<(String, PathBuf)> {
+        let mut paths = self.registered.lock().await;
+        let path = match portable::registration_path(&path) {
+            // A filesystem lookup can fail anywhere along its former path.
+            Err(_) if paths.contains_key(&path) => path,
+            result => result?,
+        };
+        let index = path.join("index.html");
+        let path = if !paths.contains_key(&path) && !path.exists() && paths.contains_key(&index) {
+            index
+        } else {
+            path
+        };
+        if let Some(registered) = paths.get(&path).cloned() {
+            drop(paths);
+            self.refresh(store, &registered, &path, true).await?;
+            return Ok((registered.review, path));
+        }
+        let (review, _) = store.register(read(&path).await?).await?;
+        let registration = Registration {
+            review: review.clone(),
+            watched_parent: Default::default(),
+            reconciled: Default::default(),
+        };
+        paths.insert(path.clone(), registration.clone());
+        drop(paths);
+        // Install the watch, then read again to cover saves during validation.
+        self.refresh(store, &registration, &path, true).await?;
+        Ok((review, path))
+    }
+
+    pub async fn restore(&self, registrations: Vec<(String, PathBuf)>) {
+        let mut paths = self.registered.lock().await;
+        for (id, path) in registrations {
+            let watched_parent = Arc::new(Mutex::new(self.watch(&path)));
+            paths.insert(
+                path,
+                Registration {
+                    review: id,
+                    watched_parent,
+                    reconciled: Default::default(),
+                },
+            );
+        }
+    }
+
+    pub async fn reconcile(
+        &self,
+        store: &Store,
+        review: &str,
+        force: bool,
+    ) -> Result<Option<PathBuf>> {
+        let registration = self
+            .registered
+            .lock()
+            .await
+            .iter()
+            .find(|(_, entry)| entry.review == review)
+            .map(|(path, entry)| (path.clone(), entry.clone()));
+        if let Some((path, entry)) = registration {
+            self.refresh(store, &entry, &path, force).await?;
+            return Ok(Some(path));
+        }
+        Ok(None)
+    }
+
+    pub async fn run(&self, store: &Store, mut events: mpsc::Receiver<notify::Result<Event>>) {
+        // Reconcile only after watches are installed. Startup discovery does
+        // not wait for HTML validation, and each path has its own read lock.
+        let mut fallback = tokio::time::interval(Duration::from_secs(2));
+        fallback.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut initial = true;
+        loop {
+            let mut changed = HashSet::new();
+            let mut rescan = initial;
+            let mut retry_watches = false;
+            let mut collect = |event: notify::Result<Event>| match event {
+                Ok(ev) if !ev.need_rescan() => changed.extend(ev.paths),
+                _ => rescan = true,
+            };
+            if initial {
+                initial = false;
+            } else {
+                tokio::select! {
+                    Some(first) = events.recv() => {
+                        collect(first);
+                        tokio::time::sleep(Duration::from_millis(80)).await;
+                        while let Ok(next) = events.try_recv() { collect(next); }
+                    }
+                    _ = fallback.tick() => retry_watches = true,
+                }
+            }
+            rescan |= self.overflow.swap(false, Ordering::AcqRel);
+            let paths = self.registered.lock().await.clone();
+            for (path, id) in paths.iter() {
+                if rescan
+                    || (retry_watches && {
+                        let watched = *id.watched_parent.lock().unwrap();
+                        watched.is_none() || watched != parent_identity(path)
+                    })
+                    || changed.iter().any(|p| path.starts_with(p))
+                {
+                    match self.refresh(store, id, path, true).await {
+                        Ok(()) => {}
+                        Err(e) => eprintln!("Source refresh: {e}"),
+                    }
+                }
+            }
+        }
+    }
+    async fn refresh(
+        &self,
+        store: &Store,
+        registered: &Registration,
+        path: &Path,
+        force: bool,
+    ) -> Result<()> {
+        let mut reconciled = registered.reconciled.lock().await;
+        if *reconciled && !force {
+            return Ok(());
+        }
+        *registered.watched_parent.lock().unwrap() = self.watch(path);
+        let changed = match read(path).await {
+            Ok(doc) => store.register(doc).await?.1,
+            Err(error) => {
+                store
+                    .status(&registered.review, source_status(path, &error))
+                    .await?
+            }
+        };
+        if changed {
+            let _ = self.updates.send(registered.review.clone());
+        }
+        *reconciled = true;
+        Ok(())
+    }
+}
+
+// A directory watch follows its inode when an ancestor is renamed.
+fn parent_identity(path: &Path) -> Option<(u64, u64)> {
+    let parent = path.parent()?.metadata().ok()?;
+    Some((parent.dev(), parent.ino()))
+}
+
+fn source_status(path: &Path, err: &anyhow::Error) -> &'static str {
+    if !path.is_file() || err.downcast_ref::<std::io::Error>().is_some() {
+        "unavailable"
+    } else {
+        "invalid"
+    }
+}
+
+async fn read(path: &Path) -> Result<portable::Document> {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || portable::load(&path)).await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn restore_serves_retained_bytes_and_tracks_changes_without_a_watcher() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open_directory(&temp.path().join("profile"))
+            .await
+            .unwrap();
+        let path = temp.path().join("proposal.html");
+        std::fs::write(&path, "<p>accepted</p>").unwrap();
+        let (id, _) = store.register(read(&path).await.unwrap()).await.unwrap();
+        let revision = store.snapshot(&id).await.unwrap().revision;
+        std::fs::write(&path, "<p>replacement</p>").unwrap();
+
+        let (updates, mut received) = broadcast::channel(1);
+        let (sources, events) = Sources::new(updates);
+        // Simulate inotify exhaustion before restoring the registry.
+        sources.watches.lock().unwrap().watcher.take();
+        sources.restore(store.paths().await.unwrap()).await;
+        assert_eq!(store.snapshot(&id).await.unwrap().revision, revision);
+
+        let worker = sources.run(&store, events);
+        let verify = async {
+            assert_eq!(received.recv().await.unwrap(), id);
+            assert_ne!(store.snapshot(&id).await.unwrap().revision, revision);
+            std::fs::remove_file(path).unwrap();
+            loop {
+                assert_eq!(received.recv().await.unwrap(), id);
+                if store.snapshot(&id).await.unwrap().source_status == "unavailable" {
+                    break;
+                }
+            }
+        };
+        tokio::select! {
+            _ = worker => panic!("watcher stopped"),
+            result = tokio::time::timeout(Duration::from_secs(5), verify) => result.unwrap(),
+        }
+    }
+}

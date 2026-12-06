@@ -19,7 +19,7 @@ tiers:
       effort: xhigh
 build:
   judge: true
-  max_iters: 2
+  max_iters: 1
 # The orchestrator reviews failed builds before resuming a phase.
 recovery: false
 sandbox:

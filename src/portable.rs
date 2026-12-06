@@ -11,20 +11,46 @@ use std::{
 };
 const LIMIT: usize = 5 * 1024 * 1024;
 
-pub fn resolve(path: &Path) -> Result<PathBuf> {
-    let source = if path.is_dir() {
+// Resolve the existing prefix even when a registered file or its directory is gone.
+pub fn registration_path(input: &Path) -> Result<PathBuf> {
+    let path = std::path::absolute(input)?;
+    let path = if path.is_dir() {
         path.join("index.html")
     } else {
-        path.to_owned()
+        path
     };
-    ensure!(
-        source.is_file(),
-        "expected an HTML file at {}",
-        source.display()
-    );
-    source
-        .canonicalize()
-        .with_context(|| format!("cannot resolve {}", source.display()))
+    canonical_with_missing(&path, 0)
+}
+
+fn canonical_with_missing(path: &Path, links: usize) -> Result<PathBuf> {
+    ensure!(links <= 40, "too many symbolic links");
+    for prefix in path.ancestors() {
+        match prefix.canonicalize() {
+            Ok(base) => {
+                let suffix = path.strip_prefix(prefix)?;
+                return Ok(if suffix.as_os_str().is_empty() {
+                    base
+                } else {
+                    base.join(suffix)
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if let Ok(target) = std::fs::read_link(prefix) {
+                    let mut resolved = prefix
+                        .parent()
+                        .context("missing symlink parent")?
+                        .join(target);
+                    let suffix = path.strip_prefix(prefix)?;
+                    if !suffix.as_os_str().is_empty() {
+                        resolved.push(suffix);
+                    }
+                    return canonical_with_missing(&resolved, links + 1);
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    anyhow::bail!("cannot resolve {}", path.display())
 }
 
 fn embedded(url: &str) -> bool {
@@ -193,12 +219,42 @@ pub struct Document {
     pub bridge_offset: usize,
 }
 
+// Check the retained HTML itself so this also works for previously saved revisions.
+pub fn has_declarative_shadow(html: &str) -> bool {
+    let mut found = false;
+    let settings = Settings::default().append_element_content_handler(element!(
+        "template[shadowrootmode]",
+        |el| {
+            let mode = unescape_attribute(el.get_attribute("shadowrootmode").unwrap_or_default());
+            found |= mode.eq_ignore_ascii_case("open") || mode.eq_ignore_ascii_case("closed");
+            Ok(())
+        }
+    ));
+    let mut parser = HtmlRewriter::new(settings, |_: &[u8]| {});
+    if parser.write(html.as_bytes()).is_err() || parser.end().is_err() {
+        return true;
+    }
+    found
+}
+
 pub fn load(path: &Path) -> Result<Document> {
-    let source = resolve(path)?;
+    // The caller resolves aliases at registration. Every subsequent read must
+    // still refer to that canonical file, including when an ancestor changes.
+    use std::os::fd::AsRawFd;
+    // A concurrent replacement can leave a FIFO at this path. Validate the
+    // descriptor without waiting for another process to open the FIFO.
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = File::options()
+        .read(true)
+        .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    let source = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+    if source != path || !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("registered source is no longer at this path").into());
+    }
     let mut bytes = Vec::new();
-    File::open(&source)?
-        .take((LIMIT + 1) as u64)
-        .read_to_end(&mut bytes)?;
+    file.take((LIMIT + 1) as u64).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= LIMIT, "HTML exceeds the 5 MiB limit");
     let html = String::from_utf8(bytes).context("expected UTF-8 HTML")?;
     let mut bridge_offset = html.len();

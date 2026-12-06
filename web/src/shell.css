@@ -8,7 +8,7 @@
 }
 body { margin: 0; color: var(--text); background: var(--frame); }
 main { height: 100dvh; display: grid; grid-template-rows: minmax(0,1fr) auto; }
-iframe { width: 100%; height: 100%; border: 0; }
+iframe { background-color: Canvas; width: 100%; height: 100%; border: 0; }
 footer { grid-row: 2; justify-self: center; display: flex; flex-wrap: wrap; align-items: center;
   gap: 8px; padding: 4px 12px; margin: 8px 8px max(8px,env(safe-area-inset-bottom));
   border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
@@ -16,3 +16,29 @@ span { color: var(--muted); }
 button { font: inherit; color: var(--action); background: transparent; border: 0;
   min-height: 44px; min-width: 44px; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--action); }
+.workspace { display: flex; min-height: 0; }
+.canvas { position: relative; overflow: hidden; flex: 1; min-width: 0; }
+[data-scena-outline] { position: absolute; pointer-events: none; outline: 3px solid #648c65;
+  outline-offset: 1px; box-shadow: 0 0 0 6px white; }
+.anchor-hint { position: absolute; pointer-events: none; background: #2c624a; color: white;
+  padding: 2px 6px; font: 12px system-ui; white-space: nowrap; }
+@media (prefers-color-scheme: dark) {
+  [data-scena-outline] { outline-color: #92c28d; box-shadow: 0 0 0 6px #171d17; }
+}
+aside { box-sizing: border-box; width: min(22rem, 42%); padding: 16px; overflow: auto;
+  background: var(--panel); border-inline-start: 1px solid var(--border); overflow-wrap: anywhere; }
+aside header { display: flex; align-items: center; justify-content: space-between; }
+aside h1 { font-size: 1.25rem; }
+aside h2 { font-size: 1rem; }
+aside section, article { border-top: 1px solid var(--border); padding-block: 12px; }
+aside textarea { box-sizing: border-box; width: 100%; min-height: 6rem; resize: vertical;
+  font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 4px; }
+aside code { display: block; user-select: all; font-size: .8rem; margin-top: 8px; }
+blockquote { white-space: pre-wrap; margin: 12px 0; }
+button[aria-pressed=true] { font-weight: 650; background: var(--frame); border-radius: 8px; }
+button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 600px) {
+  .workspace { flex-direction: column; }
+  aside { width: 100%; max-height: 50%; border-block-start: 1px solid var(--border); }
+  .canvas { min-height: 0; }
+}

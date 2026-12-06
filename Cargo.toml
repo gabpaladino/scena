@@ -19,8 +19,12 @@ sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal"] }
 uuid = { version = "1", features = ["v4"] }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 oxc_parser = "0.161.0"
 oxc_span = "0.161.0"
 oxc_allocator = "0.161.0"
 htmlize = { version = "1.1.0", features = ["unescape"] }
+notify = "8"
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite"] }
+futures-util = "0.3"
+url = "2"

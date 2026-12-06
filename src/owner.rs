@@ -26,9 +26,9 @@ pub fn profile() -> Result<PathBuf> {
     let base = env::var_os("SCENA_PROFILE")
         .map(PathBuf::from)
         .or_else(|| {
-            env::var_os("XDG_RUNTIME_DIR")
-                .or_else(|| env::var_os("XDG_STATE_HOME"))
+            env::var_os("XDG_STATE_HOME")
                 .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
                 .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
                 .map(|p| p.join("scena"))
         })
@@ -67,12 +67,61 @@ impl Owner {
     pub fn host(&self) -> String {
         format!("127.0.0.1:{}", self.port)
     }
+    // Domain-separate review authority from the public identity challenge.
+    pub fn review_authority(&self, review: &str) -> String {
+        format!(
+            "{:x}",
+            Sha256::digest(format!("scena-review/{review}/{}", self.token))
+        )
+    }
+
+    pub fn preview_proof(&self, artifact: &str, revision: &str) -> String {
+        format!(
+            "{:x}",
+            Sha256::digest(format!(
+                "scena-preview/{artifact}/{revision}/{}",
+                self.token
+            ))
+        )
+    }
+
     pub fn proof(&self, nonce: &str) -> String {
         format!(
             "{:x}",
             Sha256::digest(format!("scena-owner/{nonce}/{}", self.token))
         )
     }
+    // The desktop receives only the path of this private, atomically replaced file.
+    pub fn publish_handoff(&self, directory: &Path, review: &str) -> Result<PathBuf> {
+        let review = Uuid::parse_str(review)?;
+        let host = self.host();
+        let authority = self.review_authority(&review.to_string());
+        let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
+        let nonce = Uuid::new_v4().to_string();
+        let proof = self.proof(&nonce);
+        writeln!(
+            tmp,
+            r#"<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<title>Open Scena review</title><p id="status">Connecting to Scena…</p>
+<p hidden id="recovery">Run <code>scena open --review {review} --no-browser</code> and open the printed link.</p>
+<script>
+(async () => {{
+  try {{
+    const response = await fetch("http://{host}/owner/identity/{nonce}", {{ credentials:"omit", signal:AbortSignal.timeout(4000) }});
+    if (!response.ok || await response.text() !== "{proof}") throw Error();
+    location.replace("http://{host}/reviews/{review}#{authority}");
+  }} catch {{
+    document.getElementById("status").textContent = "Scena could not reconnect.";
+    document.getElementById("recovery").hidden = false;
+  }}
+}})()
+</script>"#
+        )?;
+        let launcher = directory.join(format!("{review}.html"));
+        tmp.persist(&launcher)?;
+        Ok(launcher)
+    }
+
     pub fn publish(&self, profile: &Path) -> Result<()> {
         let mut tmp = tempfile::NamedTempFile::new_in(profile)?;
         serde_json::to_writer(&mut tmp, self)?;
@@ -99,7 +148,7 @@ impl Owner {
         );
         Ok(tx)
     }
-    pub async fn operation(&self, name: &str, body: &str) -> Result<String> {
+    pub async fn operation(&self, name: &str, body: &[u8]) -> Result<String> {
         timeout(Duration::from_secs(10), async {
             let mut tx = self.verified_connection().await?;
             let req = Request::builder()
@@ -107,7 +156,7 @@ impl Owner {
                 .uri(format!("/owner/{name}"))
                 .header("Host", self.host())
                 .header("Authorization", format!("Bearer {}", self.token))
-                .body(Full::new(Bytes::copy_from_slice(body.as_bytes())))?;
+                .body(Full::new(Bytes::copy_from_slice(body)))?;
             response_text(tx.send_request(req).await?).await
         })
         .await?
@@ -116,7 +165,7 @@ impl Owner {
 
 async fn response_text(res: hyper::Response<hyper::body::Incoming>) -> Result<String> {
     let status = res.status();
-    let bytes = Limited::new(res.into_body(), 65536)
+    let bytes = Limited::new(res.into_body(), 128 * 1024)
         .collect()
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?
@@ -146,10 +195,13 @@ pub async fn start(profile: &Path) -> Result<Owner> {
         return Ok(owner);
     }
     // The service holds owner.lock through record cleanup, including foreground starts.
-    let mut child = Command::new(env::current_exe()?)
+    let mut command = Command::new(env::current_exe()?);
+    if env::var_os("SCENA_PROFILE").is_some() {
+        command.env("SCENA_PROFILE", profile);
+    }
+    let mut child = command
         .env("SCENA_DETACH", "1")
         .arg("serve")
-        .env("SCENA_PROFILE", profile)
         .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -171,7 +223,7 @@ pub async fn stop(profile: &Path) -> Result<()> {
     let lock = lock_file(profile, "start.lock")?;
     lock.lock()?;
     let owner = discover(profile).await.context("no verified local owner")?;
-    owner.operation("stop", "").await?;
+    owner.operation("stop", b"").await?;
     for _ in 0..200 {
         if read(profile).is_none_or(|r| r.token != owner.token) {
             return Ok(());

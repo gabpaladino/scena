@@ -1,7 +1,7 @@
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     fs,
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
@@ -68,13 +68,19 @@ fn url(out: Output) -> (String, String) {
     let text = String::from_utf8(out.stdout).unwrap();
     let mut lines = text.lines();
     let review = lines.next().unwrap().strip_prefix("Review ").unwrap();
-    let (host, path) = lines
-        .next()
+    let file = url::Url::parse(lines.next().unwrap())
         .unwrap()
-        .strip_prefix("http://")
-        .unwrap()
-        .split_once('/')
+        .to_file_path()
         .unwrap();
+    let handoff = fs::read_to_string(file).unwrap();
+    let destination = handoff
+        .split_once("location.replace(\"http://")
+        .unwrap()
+        .1
+        .split_once('#')
+        .unwrap()
+        .0;
+    let (host, path) = destination.split_once('/').unwrap();
     assert_eq!(path, format!("reviews/{review}"));
     (host.to_string(), format!("/{path}"))
 }
@@ -85,11 +91,21 @@ fn request(
     authority: &str,
     headers: &str,
 ) -> (String, String) {
+    request_body(host, method, path, authority, headers, "")
+}
+fn request_body(
+    host: &str,
+    method: &str,
+    path: &str,
+    authority: &str,
+    headers: &str,
+    body: &str,
+) -> (String, String) {
     let mut socket = TcpStream::connect(host).unwrap();
     socket
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
-    write!(socket,"{method} {path} HTTP/1.1\r\nHost: {authority}\r\n{headers}Content-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    write!(socket,"{method} {path} HTTP/1.1\r\nHost: {authority}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
     let mut response = String::new();
     socket.read_to_string(&mut response).unwrap();
     let (head, body) = response.split_once("\r\n\r\n").unwrap();
@@ -137,6 +153,38 @@ fn detached_handoff_and_delivery() {
         .unwrap();
     assert!(String::from_utf8_lossy(&failed_launch.stderr).contains("Browser launch failed"));
     assert_eq!(url(failed_launch), (host.clone(), path.clone()));
+    let launcher = p.dir.path().join("xdg-open");
+    fs::write(
+        &launcher,
+        "#!/bin/sh\n[ \"$#\" = 1 ] && [ -f \"$1\" ] && printf '%s' \"$1\" > launcher-path\n",
+    )
+    .unwrap();
+    fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700)).unwrap();
+    let launch = p
+        .cmd()
+        .env_remove("SCENA_NO_BROWSER")
+        .env("PATH", p.dir.path())
+        .arg("open")
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(url(launch), (host.clone(), path.clone()));
+    let expected = p
+        .dir
+        .path()
+        .join("private")
+        .join(format!("{}.html", path.rsplit('/').next().unwrap()));
+    let captured = p.dir.path().join("launcher-path");
+    for _ in 0..100 {
+        if fs::read(&captured).is_ok_and(|bytes| bytes == expected.as_os_str().as_encoded_bytes()) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        fs::read(captured).unwrap(),
+        expected.as_os_str().as_encoded_bytes()
+    );
     let copy = p.dir.path().join("copy.html");
     fs::copy(&source, &copy).unwrap();
     assert_ne!(url(p.open(&copy)).1, path);
@@ -158,6 +206,15 @@ fn detached_handoff_and_delivery() {
     assert!(count >= 2);
     let review: Value = serde_json::from_str(&get(&host, &format!("/api{path}")).1).unwrap();
     let preview = review["preview"].as_str().unwrap();
+    let (unsigned, _) = preview.split_once('?').unwrap();
+    let cross_site = "Sec-Fetch-Dest: iframe\r\nSec-Fetch-Site: cross-site\r\n";
+    for path in [unsigned.to_owned(), format!("{unsigned}?reload=invalid")] {
+        assert!(
+            request(&host, "GET", &path, &host, cross_site)
+                .0
+                .starts_with("HTTP/1.1 403")
+        );
+    }
     let direct = request(&host, "GET", preview, &host, "Sec-Fetch-Dest: document\r\n");
     assert!(direct.0.starts_with("HTTP/1.1 403"));
     assert!(!direct.1.contains("<script"));
@@ -232,6 +289,61 @@ fn foreground_and_stale_record() {
     get(&host, &path);
 }
 #[test]
+fn rejected_opens_preserve_only_registered_watches() {
+    let p = Profile::new();
+    let fg = Foreground(p.cmd().arg("serve").spawn().unwrap());
+    for _ in 0..200 {
+        if p.record().exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert!(p.record().exists());
+    let watches = || {
+        fs::read_dir(format!("/proc/{}/fdinfo", fg.0.id()))
+            .unwrap()
+            .flatten()
+            .filter_map(|fd| fs::read_to_string(fd.path()).ok())
+            .map(|info| {
+                info.lines()
+                    .filter(|line| line.starts_with("inotify wd:"))
+                    .count()
+            })
+            .sum::<usize>()
+    };
+    let source = p.fixture();
+    let (host, path) = url(p.open(&source));
+    let registered = watches();
+    assert!(registered > 0);
+    for dir in [p.dir.path().join("other"), p.dir.path().to_owned()] {
+        fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("invalid.html");
+        fs::write(&bad, "<img src='external.png'>").unwrap();
+        assert!(!p.open(&bad).status.success());
+        assert_eq!(watches(), registered);
+    }
+    let original = snapshot(&host, &path);
+    replace(&source, "<p>A valid replacement</p>");
+    wait_snapshot(&host, &path, |s| s["revision"] != original["revision"]);
+
+    let ancestor = p.dir.path().join("ancestor");
+    let parent = ancestor.join("reviews");
+    let first = parent.join("one.html");
+    let second = parent.join("two.html");
+    for generation in 0..4 {
+        fs::create_dir_all(&parent).unwrap();
+        fs::write(&first, "<p>One</p>").unwrap();
+        fs::write(&second, "<p>Two</p>").unwrap();
+        url(p.open(&first));
+        let (_, second_path) = url(p.open(&second));
+        assert_eq!(watches(), registered + 1);
+        let before = snapshot(&host, &second_path);
+        replace(&second, "<p>Updated</p>");
+        wait_snapshot(&host, &second_path, |s| s["revision"] != before["revision"]);
+        fs::rename(&ancestor, p.dir.path().join(format!("moved-{generation}"))).unwrap();
+    }
+}
+#[test]
 fn stop_verifies_identity_before_sending_credentials() {
     let profile = Profile::new();
     let source = profile.fixture();
@@ -274,8 +386,9 @@ fn portable_boundaries() {
     url(p.open(&file));
     assert_eq!(fs::read(&file).unwrap(), html);
     html.push(b' ');
-    fs::write(&file, &html).unwrap();
-    assert!(String::from_utf8_lossy(&p.open(&file).stderr).contains("5 MiB"));
+    let oversized = p.dir.path().join("oversized.html");
+    fs::write(&oversized, &html).unwrap();
+    assert!(String::from_utf8_lossy(&p.open(&oversized).stderr).contains("5 MiB"));
     let local = r##"<svg><defs><linearGradient id="local"/></defs><rect fill="url(#local)"/></svg>
         <picture><source srcset="data:image/png;base64,AA== 1x, data:image/png;base64,AQ== 2x"><img srcset="data:image/png;base64,AA==, data:image/png;base64,AQ== 2x"></picture>
         <a href="&#35;local">Local</a><a href="&num;local">Local</a>
@@ -326,6 +439,7 @@ fn portable_boundaries() {
             "./panel.js",
         ),
     ] {
+        let file = p.dir.path().join("incompatible.html");
         fs::write(&file, input).unwrap();
         let out = p.open(&file);
         assert!(!out.status.success());
@@ -342,4 +456,482 @@ fn bridge_admission() {
             .unwrap()
             .success()
     );
+}
+
+fn snapshot(host: &str, path: &str) -> Value {
+    serde_json::from_str(&get(host, &format!("/api{path}")).1).unwrap()
+}
+
+fn wait_snapshot(host: &str, path: &str, matches: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..150 {
+        let value = snapshot(host, path);
+        if matches(&value) {
+            return value;
+        }
+        thread::sleep(Duration::from_millis(40));
+    }
+    panic!("review did not reach expected state");
+}
+
+fn replace(path: &Path, bytes: impl AsRef<[u8]>) {
+    let temp = path.with_extension("new");
+    fs::write(&temp, bytes).unwrap();
+    fs::rename(temp, path).unwrap();
+}
+
+fn show(p: &Profile, reference: &str) -> Output {
+    p.cmd()
+        .args(["threads", "show", reference, "--json"])
+        .output()
+        .unwrap()
+}
+
+// Wait for an actual SSE message, then drop the subscription before the next save.
+fn connect_events(host: &str, review_path: &str) {
+    let mut socket = TcpStream::connect(host).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    write!(
+        socket,
+        "GET /api{review_path}/events HTTP/1.1\r\nHost: {host}\r\nAccept: text/event-stream\r\n\r\n"
+    )
+    .unwrap();
+    let mut stream = BufReader::new(socket);
+    let mut line = String::new();
+    stream.read_line(&mut line).unwrap();
+    assert!(line.starts_with("HTTP/1.1 200"));
+    loop {
+        line.clear();
+        assert_ne!(stream.read_line(&mut line).unwrap(), 0);
+        if line.starts_with("data:") {
+            break;
+        }
+    }
+}
+
+#[test]
+fn missing_file_registration_precedes_former_folder_index() {
+    let p = Profile::new();
+    let source = p.dir.path().join("proposal");
+    fs::create_dir(&source).unwrap();
+    let index = source.join("index.html");
+    fs::write(&index, "<p>Folder</p>").unwrap();
+    let (_, folder_review) = url(p.open(&source));
+    fs::remove_file(&index).unwrap();
+    fs::remove_dir(&source).unwrap();
+    fs::write(&source, "<p>File</p>").unwrap();
+    let (_, file_review) = url(p.open(&source));
+    assert_ne!(file_review, folder_review);
+    fs::remove_file(&source).unwrap();
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    assert_eq!(url(p.open(&source)).1, file_review);
+    assert_eq!(url(p.open(&index)).1, folder_review);
+}
+
+#[test]
+fn symlink_replacement_retains_registered_revision() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, review) = url(p.open(&source));
+    let original = snapshot(&host, &review);
+    let elsewhere = p.dir.path().join("other");
+    fs::create_dir(&elsewhere).unwrap();
+    let target = elsewhere.join("proposal.html");
+    fs::write(&target, "<p>Another review</p>").unwrap();
+    let replacement = elsewhere.join("link");
+    std::os::unix::fs::symlink(&target, &replacement).unwrap();
+    fs::rename(&replacement, &source).unwrap();
+    let retained = wait_snapshot(&host, &review, |s| s["source_status"] == "unavailable");
+    assert_eq!(retained["revision"], original["revision"]);
+    let (_, other) = url(p.open(&source));
+    assert_ne!(other, review);
+    fs::write(&replacement, "<p>Restored source</p>").unwrap();
+    fs::rename(&replacement, &source).unwrap();
+    let restored = wait_snapshot(&host, &review, |s| s["source_status"] == "available");
+    assert_ne!(restored["revision"], original["revision"]);
+}
+
+#[test]
+fn fifo_replacement_retains_revision_and_regular_save_recovers() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, review) = url(p.open(&source));
+    let original = snapshot(&host, &review);
+    let replacement = source.with_extension("tmp");
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &replacement,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::RUSR,
+        0,
+    )
+    .unwrap();
+    fs::rename(&replacement, &source).unwrap();
+    let retained = wait_snapshot(&host, &review, |s| s["source_status"] == "unavailable");
+    assert_eq!(retained["revision"], original["revision"]);
+    fs::write(&replacement, "<p>Regular file again</p>").unwrap();
+    fs::rename(&replacement, &source).unwrap();
+    let restored = wait_snapshot(&host, &review, |s| s["source_status"] == "available");
+    assert_ne!(restored["revision"], original["revision"]);
+}
+
+#[test]
+fn review_id_recovers_file_after_directory_replacement() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, review) = url(p.open(&source));
+    let original = snapshot(&host, &review);
+    let id = review.strip_prefix("/reviews/").unwrap();
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    fs::remove_file(&source).unwrap();
+    fs::create_dir(&source).unwrap();
+    for populated in [false, true] {
+        if populated {
+            fs::write(source.join("index.html"), "<p>Different artifact</p>").unwrap();
+        }
+        let (host, recovered) = url(p
+            .cmd()
+            .args(["open", "--review", id, "--no-browser"])
+            .output()
+            .unwrap());
+        assert_eq!(recovered, review);
+        let retained = snapshot(&host, &review);
+        assert_eq!(retained["revision"], original["revision"]);
+        assert_eq!(retained["source_status"], "unavailable");
+        assert!(
+            request(&host, "POST", &format!("/owner/reviews/{id}"), &host, "")
+                .0
+                .contains("401")
+        );
+        let folder = p.open(&source);
+        if populated {
+            assert_ne!(url(folder).1, review);
+        } else {
+            assert!(!folder.status.success());
+        }
+        assert!(p.cmd().arg("stop").status().unwrap().success());
+    }
+}
+
+#[test]
+fn reopen_stored_path_after_parent_becomes_a_file() {
+    let p = Profile::new();
+    let parent = p.dir.path().join("former-directory");
+    fs::create_dir(&parent).unwrap();
+    let source = parent.join("proposal.html");
+    fs::write(&source, "<p>Retained</p>").unwrap();
+    let (host, review) = url(p.open(&source));
+    let original = snapshot(&host, &review);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    fs::rename(&parent, parent.with_extension("moved")).unwrap();
+    fs::write(&parent, "replacement").unwrap();
+    let (host, restored) = url(p.open(&source));
+    assert_eq!(restored, review);
+    let retained = snapshot(&host, &review);
+    assert_eq!(retained["source_status"], "unavailable");
+    assert_eq!(retained["revision"], original["revision"]);
+}
+
+#[test]
+fn reopen_stored_path_without_directory_traversal_permission() {
+    let p = Profile::new();
+    let parent = p.dir.path().join("restricted");
+    fs::create_dir(&parent).unwrap();
+    let source = parent.join("proposal.html");
+    fs::write(&source, "<p>Retained</p>").unwrap();
+    let (old_host, review) = url(p.open(&source));
+    let original = snapshot(&old_host, &review);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o600)).unwrap();
+    let inaccessible = source.canonicalize().is_err();
+    let reopened = p.open(&source);
+    let (host, restored) = url(reopened);
+    let retained = snapshot(&host, &restored);
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(restored, review);
+    assert_eq!(retained["revision"], original["revision"]);
+    // A privileged test runner can traverse mode-0600 directories.
+    if inaccessible {
+        assert_eq!(retained["source_status"], "unavailable");
+    }
+}
+
+#[test]
+fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let p = Profile::new();
+    let container = p.dir.path().join("unwatched");
+    let native = container.join(OsStr::from_bytes(b"native-\xff\n"));
+    let parent = native.join("nested");
+    fs::create_dir_all(&parent).unwrap();
+    let source = parent.join("index.html");
+    let html = include_str!("../poc/proposal.html");
+    fs::write(&source, html).unwrap();
+    let alias = p.dir.path().join("proposal-link");
+    std::os::unix::fs::symlink(source.strip_prefix(p.dir.path()).unwrap(), &alias).unwrap();
+    let opened = p.open(&alias);
+    assert!(
+        opened.status.success(),
+        "{}",
+        String::from_utf8_lossy(&opened.stderr)
+    );
+    let output = String::from_utf8_lossy(&opened.stdout);
+    assert_eq!(output.lines().count(), 3);
+    assert!(
+        output
+            .lines()
+            .last()
+            .unwrap()
+            .ends_with(r"native-�\n/nested/index.html")
+    );
+    let (host, path) = url(opened);
+    let first = snapshot(&host, &path);
+    let (_, other) = url(p.open(&p.fixture()));
+    let second = snapshot(&host, &other);
+    assert_ne!(first["artifact"], second["artifact"]);
+    assert_ne!(first["review"], second["review"]);
+    assert_ne!(first["review"], first["artifact"]);
+    assert_eq!(first["revision"], second["revision"]);
+    assert_eq!(url(p.open(&source)).1, path);
+    let moved = container.join("moved");
+    fs::rename(&native, &moved).unwrap();
+    let missing = wait_snapshot(&host, &path, |s| s["source_status"] == "unavailable");
+    assert_eq!(missing["revision"], first["revision"]);
+    fs::rename(&moved, &native).unwrap();
+    wait_snapshot(&host, &path, |s| s["source_status"] == "available");
+    let copy = native.join("copy.html");
+    fs::copy(&source, &copy).unwrap();
+    let (_, copied) = url(p.open(&copy));
+    assert_ne!(copied, path);
+    assert_ne!(copied, other);
+
+    assert!(first.get("authority").is_none());
+    assert!(second.get("authority").is_none());
+    let auth = |source: &Path| {
+        let output = p.open(source);
+        assert!(output.status.success());
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let handoff = url::Url::parse(stdout.lines().nth(1).unwrap())
+            .unwrap()
+            .to_file_path()
+            .unwrap();
+        assert_eq!(
+            fs::metadata(&handoff).unwrap().permissions().mode() & 0o077,
+            0
+        );
+        let html = fs::read_to_string(handoff).unwrap();
+        let capability = html
+            .split_once("location.replace(")
+            .unwrap()
+            .1
+            .split_once('#')
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap();
+        assert_eq!(capability.len(), 64);
+        assert!(!stdout.contains(capability));
+        format!("Content-Type: application/json\r\nAuthorization: Bearer {capability}\r\n")
+    };
+    let headers = auth(&source);
+    let other_headers = auth(&p.dir.path().join("index.html"));
+    let threads = format!("/api{path}/threads");
+    let target = json!({"anchor":"cutover","label":"2. Cut over","quote":"2. Cut over","before":"","after":"","truncated":false});
+    let submission = json!({"attempt": uuid::Uuid::new_v4().to_string(), "revision":first["revision"], "body":"Explain the rollback.", "target":target});
+    let post = |route: &str, headers: &str, data: &Value| {
+        request_body(&host, "POST", route, &host, headers, &data.to_string())
+    };
+    let denied = |head: String| {
+        assert!(
+            head.starts_with("HTTP/1.1 401") || head.starts_with("HTTP/1.1 403"),
+            "{head}"
+        )
+    };
+    denied(post(&threads, "Content-Type: application/json\r\n", &submission).0);
+    denied(post(&threads, &other_headers, &submission).0);
+
+    thread::scope(|s| {
+        let submit = || post(&threads, &headers, &submission);
+        let a = s.spawn(submit);
+        let b = submit();
+        for result in [a.join().unwrap(), b] {
+            assert!(result.0.starts_with("HTTP/1.1 2"), "{}", result.0);
+        }
+    });
+    let saved = snapshot(&host, &path);
+    let rows = saved["threads"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    let thread = rows[0]["thread"].as_str().unwrap();
+    let review = first["review"].as_str().unwrap();
+    let reference = format!("{review}/{thread}");
+    assert!(
+        !show(
+            &p,
+            &format!("{}/{thread}", second["review"].as_str().unwrap())
+        )
+        .status
+        .success()
+    );
+    let foreign_route = format!("/api{other}/threads/{thread}/resolve");
+    assert!(
+        post(&foreign_route, &other_headers, &json!({}))
+            .0
+            .starts_with("HTTP/1.1 404")
+    );
+    let action = |verb: &str| format!("{threads}/{thread}/{verb}");
+    for (verb, state) in [("resolve", "resolved"), ("reopen", "open")] {
+        denied(post(&action(verb), &other_headers, &json!({})).0);
+        assert!(
+            post(&action(verb), &headers, &json!({}))
+                .0
+                .starts_with("HTTP/1.1 2")
+        );
+        assert_eq!(snapshot(&host, &path)["threads"][0]["lifecycle"], state);
+    }
+
+    connect_events(&host, &path);
+    replace(&source, "<img src='external.png'>");
+    let invalid = wait_snapshot(&host, &path, |s| s["source_status"] == "invalid");
+    assert_eq!(invalid["revision"], first["revision"]);
+    assert_eq!(url(p.open(&source)).1, path);
+    connect_events(&host, &path);
+    assert_eq!(snapshot(&host, &path)["version"], invalid["version"]);
+    replace(&source, html);
+    let recovered = wait_snapshot(&host, &path, |s| s["source_status"] == "available");
+    assert_eq!(recovered["revision"], first["revision"]);
+    for i in 0..4 {
+        replace(&source, format!("{html}<!-- save {i} -->"));
+    }
+    let final_html = format!("{html}<!-- save 3 -->");
+    use sha2::{Digest, Sha256};
+    let digest = format!("{:x}", Sha256::digest(final_html.as_bytes()));
+    let updated = wait_snapshot(&host, &path, |s| s["revision"] == digest);
+    replace(&source, &final_html);
+    let replay = post(&threads, &headers, &submission);
+    assert!(replay.0.starts_with("HTTP/1.1 2"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&replay.1).unwrap()["thread"],
+        thread
+    );
+    for (changed, status) in [
+        (json!({"attempt": uuid::Uuid::new_v4().to_string()}), 409),
+        (json!({"body":"different"}), 422),
+    ] {
+        let mut bad = submission.clone();
+        for (k, v) in changed.as_object().unwrap() {
+            bad[k] = v.clone();
+        }
+        assert!(
+            post(&threads, &headers, &bad)
+                .0
+                .starts_with(&format!("HTTP/1.1 {status}"))
+        );
+    }
+    let after_retry = snapshot(&host, &path);
+    assert_eq!(after_retry["version"], updated["version"]);
+    assert_eq!(after_retry["threads"], updated["threads"]);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    // Discover the restored owner through another registration before replacing the native path.
+    let (host, _) = url(p.open(&copy));
+    assert_eq!(snapshot(&host, &path)["revision"], digest);
+    replace(&source, format!("{html}<!-- after restart -->"));
+    let updated = wait_snapshot(&host, &path, |s| s["revision"] != digest);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+    fs::remove_file(&source).unwrap();
+    let out = show(&p, &reference);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lookup: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(lookup["schema_version"], 1);
+    assert_eq!(lookup["quoted_content"]["body"], "Explain the rollback.");
+    assert_eq!(lookup["current_target_status"], "unavailable");
+    assert_eq!(lookup["source_status"], "unavailable");
+    assert_eq!(lookup["revision"], first["revision"]);
+    assert_eq!(
+        lookup["source_path_bytes"],
+        json!(source.as_os_str().as_bytes())
+    );
+    assert!(
+        lookup["source_path"]
+            .as_str()
+            .unwrap()
+            .contains("index.html")
+    );
+    assert_eq!(lookup["review"], review);
+    assert_eq!(lookup["thread"], thread);
+    assert_eq!(lookup["lifecycle"], "open");
+    assert_eq!(lookup["original_target"], target);
+    let (host, retained) = url(p.open(&alias));
+    assert_eq!(retained, path);
+    let restored = snapshot(&host, &path);
+    assert_eq!(restored["source_status"], "unavailable");
+    assert_eq!(restored["threads"], updated["threads"]);
+    let (_, preview) = request(
+        &host,
+        "GET",
+        restored["preview"].as_str().unwrap(),
+        &host,
+        "Sec-Fetch-Dest: iframe\r\nSec-Fetch-Site: same-origin\r\n",
+    );
+    assert!(preview.contains("<!-- after restart -->"));
+}
+
+#[test]
+fn default_reviews_survive_runtime_cleanup() {
+    let p = Profile::new();
+    let runtime = p.dir.path().join("runtime");
+    fs::create_dir(&runtime).unwrap();
+    let state = p.dir.path().join("state");
+    let command = || {
+        let mut cmd = p.cmd();
+        cmd.env_remove("SCENA_PROFILE")
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .env("XDG_STATE_HOME", &state);
+        cmd
+    };
+    let source = p.fixture();
+    let open = || url(command().arg("open").arg(&source).output().unwrap());
+    let first = open();
+    let alternate = url(command()
+        .env("XDG_RUNTIME_DIR", p.dir.path().join("other"))
+        .arg("open")
+        .arg(&source)
+        .output()
+        .unwrap());
+    assert_eq!(alternate, first);
+    assert!(command().arg("stop").status().unwrap().success());
+    fs::remove_dir_all(&runtime).unwrap();
+    let second = open();
+    assert!(command().arg("stop").status().unwrap().success());
+    assert_eq!(first.1, second.1);
+}
+
+#[test]
+fn invalid_xdg_state_home_uses_home_directory() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let command = |xdg: &str| {
+        let mut cmd = p.cmd();
+        cmd.env_remove("SCENA_PROFILE")
+            .env("HOME", p.dir.path())
+            .env("XDG_STATE_HOME", xdg);
+        cmd
+    };
+    let mut first_review = None;
+    for state_home in ["", "relative/state"] {
+        let (_, review) = url(command(state_home)
+            .arg("open")
+            .arg(&source)
+            .output()
+            .unwrap());
+        assert!(p.dir.path().join(".local/state/scena/owner.json").is_file());
+        assert!(command(state_home).arg("stop").status().unwrap().success());
+        assert_eq!(first_review.get_or_insert(review.clone()), &review);
+    }
 }

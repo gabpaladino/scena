@@ -1,10 +1,16 @@
 """Exercise the built Scena binary with Chromium and ChromeDriver on Linux."""
 import json
 import os
+import shutil
+import shlex
 from pathlib import Path
 import subprocess
 import tempfile
 import time
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event, Thread
+from urllib.parse import urlsplit
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -20,16 +26,607 @@ def wait_for(check, seconds=12):
     raise AssertionError("Timed out waiting for " + check.__name__)
 
 
+def check_reconnect(url, source, navigate, js, frame, top):
+    # Drop the real event stream, then hold the reconnect while Notify accepts a save.
+    origin = urlsplit(url)
+    disconnect, reconnect, snapshots_paused, finish = Event(), Event(), Event(), Event()
+
+    stall_reload = Event()
+
+    class Proxy(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            events = self.path.endswith("/events")
+            if events and disconnect.is_set() and not reconnect.wait(15):
+                return
+            if snapshots_paused.is_set() and self.path == "/api" + origin.path:
+                self.send_error(503)
+                return
+            upstream = HTTPConnection(origin.netloc, timeout=15)
+            try:
+                headers = {k: v for k, v in self.headers.items() if k.lower() != "host"}
+                if headers.get("Origin") == f"http://{self.headers['Host']}":
+                    headers["Origin"] = f"http://{origin.netloc}"
+                upstream.request("GET", self.path, headers=headers)
+                response = upstream.getresponse()
+                if response.status >= 400 and self.path != "/favicon.ico":
+                    print("Reconnect proxy", self.path, response.status, flush=True)
+                self.send_response(response.status)
+                for k, v in response.getheaders():
+                    if k.lower() not in {"transfer-encoding", "connection"}:
+                        self.send_header(k, v)
+                self.end_headers()
+                if events:
+                    # Deliver the owner's initial refresh event on each connection.
+                    while line := response.readline():
+                        self.wfile.write(line)
+                        if not line.strip():
+                            break
+                    if reconnect.is_set():
+                        finish.wait(15)
+                    elif not disconnect.is_set():
+                        disconnect.wait(15)
+                    return
+                content = response.read()
+                if self.path.startswith("/preview/") and stall_reload.is_set():
+                    stall_reload.clear()
+                    assert response.status == 200
+                    self.wfile.write(content[:-1])
+                    self.wfile.flush()
+                    # Commit the replacement but keep its load event pending past the shell timeout.
+                    finish.wait(7)
+                    content = content[-1:]
+                self.wfile.write(content)
+            finally:
+                upstream.close()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as proxy:
+        Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            navigate(f"http://127.0.0.1:{proxy.server_port}{origin.path}")
+            wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Ready'"))
+            js("window.shellIdentity = 'original'")
+            js("""window.beforeLoad = [];
+                  const status = document.querySelector('[role=status]');
+                  const observer = new MutationObserver(() => beforeLoad.push(status.textContent));
+                  observer.observe(status, {subtree:true, characterData:true, childList:true});
+                  document.querySelector('iframe').addEventListener('load', () => observer.disconnect(), {once:true})""")
+            stall_reload.set()
+            frame()
+            js("setTimeout(() => location.reload(), 0)")
+            top()
+            wait_for(lambda: not stall_reload.is_set())
+            wait_for(lambda: js("return window.beforeLoad.includes('Preview did not respond')"))
+            wait_for(lambda: js("return document.querySelector('[role=status]').textContent === 'Ready'"))
+            print("The in-frame reload timed out before load and reached Ready after delivery resumed.")
+            disconnect.set()
+            wait_for(lambda: js("return document.body.textContent.includes('Reconnecting to review')"))
+            source.unlink()
+            def unavailable():
+                with urlopen(f"{origin.scheme}://{origin.netloc}/api{origin.path}") as response:
+                    return json.load(response)["source_status"] == "unavailable"
+            wait_for(unavailable)
+            assert not js("return document.body.textContent.includes('Source unavailable')")
+            snapshots_paused.set()
+            reconnect.set()
+            wait_for(lambda: js("return document.body.textContent.includes('Review unavailable')"))
+            snapshots_paused.clear()
+            wait_for(lambda: js("return document.body.textContent.includes('Source unavailable')"))
+            assert js("return window.shellIdentity === 'original'")
+        finally:
+            disconnect.set()
+            reconnect.set()
+            finish.set()
+            proxy.shutdown()
+    print("The live shell displayed a source removal missed during SSE disconnection.")
+
+
+def outlined(js, selector, frame, top):
+    target = js("return document.querySelector(arguments[0]).getBoundingClientRect().toJSON()", selector)
+    top()
+    try:
+        return js("""const outline = document.querySelector('[data-scena-outline]');
+            if (!outline?.checkVisibility() || getComputedStyle(outline).outlineStyle !== 'solid') return false;
+            const box = outline.getBoundingClientRect(), preview = document.querySelector('iframe').getBoundingClientRect();
+            const target = arguments[0];
+            return Math.abs(box.x - preview.x - target.x) < 1 && Math.abs(box.y - preview.y - target.y) < 1 &&
+                Math.abs(box.width - target.width) < 1 && Math.abs(box.height - target.height) < 1""", target)
+    finally:
+        frame()
+
+
+def check_evidence(proposal, js, visit, pick, click, key, enter_text, button, frame, top, wait_for, lookup):
+    fixture = proposal.with_name("evidence.html")
+    fixture.write_text(
+        '<style>body{counter-reset:step} #cutover{counter-increment:step} '
+        '#cutover::before { content:counter(step) ". " } #cutover::after { content:"!" }</style>'
+        '<span style="position:absolute;left:-9999px">unreachable before</span>'
+        '<p id="replication">Replicating</p><div id="replicate" aria-pressed="true">'
+        'Before<span hidden>invisible</span><input value="field contents"></div>'
+        ' immediate left <button data-scena-anchor id="cutover" aria-pressed="false" style="clip-path:inset(0)">'
+        '<span style="position:absolute;left:-300000px">' + 'X' * 10000 + '</span>'
+        '<span style="color:transparent">invisible ink</span>Cut<strong style="display:contents">over</strong>'
+        '<span style="display:inline-block;width:0;height:0;overflow:hidden">clipped overflow</span>'
+        '<span style="position:absolute;clip-path:inset(50%)">clipped shape</span>'
+        '<span style="display:inline-block;overflow:auto;width:16px;height:16px">'
+        '<span style="display:block;margin-top:40px">outside scrollport</span></span>'
+        '<output>form result</output><span style="opacity:0">hidden marker</span><span>' + '🍋' * 2100 + '</span></button>'
+        '<span style="position:absolute;top:-9999px">unreachable after</span>'
+        ' immediate right <p>After<textarea>field text</textarea><output>private result</output></p>'
+    )
+    visit(fixture)
+    button("Inspect")
+    pick()
+    assert js("return document.body.textContent.includes('Target evidence truncated')")
+    enter_text("Review the evidence.")
+    button("Post comment")
+    wait_for(lambda: js("return document.querySelector('article')?.checkVisibility()"))
+    button("Reveal")
+    wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+    snapshot = js("""return fetch('/api' + location.pathname).then(r => r.json())""")
+    original = snapshot["threads"][0]["original_target"]
+    assert original["truncated"]
+    assert len(original["label"]) == 256 and len(original["quote"]) == 2000
+    assert original["quote"] == ("1. Cutover" + "🍋" * 2100)[:2000]
+    assert original["before"] == "Replicating Before immediate left" and original["after"] == "immediate right After"
+
+    frame()
+    js("const strong=document.querySelector('#cutover strong'); strong.replaceWith(strong.textContent);"
+       "const anchor=document.querySelector('#cutover'); anchor.normalize()")
+    top()
+    button("Reveal")
+    frame()
+    wait_for(lambda: outlined(js, "#cutover", frame, top))
+    top()
+
+    frame()
+    js("document.querySelector('#replication').style.paddingTop='42px'")
+    wait_for(lambda: outlined(js, "#cutover", frame, top))
+    js("window.savedAnchor=document.querySelector('#cutover');"
+       "window.anchorSlot=savedAnchor.nextSibling; savedAnchor.remove()")
+    top()
+    wait_for(lambda: js("return !document.querySelector('[data-scena-outline]')?.checkVisibility()"))
+    frame()
+    js("anchorSlot.before(savedAnchor); document.querySelector('#replication').style.paddingTop=''")
+    top()
+
+    for change, status in [
+        ("document.body.style.counterReset='step 4'", "Needs review"),
+        ("document.body.style.counterReset=''", "Attached"),
+        ("""document.querySelector('style').sheet.insertRule('#cutover::before {content:"New step "!important}')""", "Needs review"),
+        ("document.querySelector('style').sheet.deleteRule(0)", "Attached"),
+        ("document.querySelector('#cutover').previousSibling.data = 'new context'", "Needs review"),
+        ("document.querySelector('#cutover').previousSibling.data=' immediate left ';"
+         "const el=document.querySelector('#cutover'); const wrap=document.createElement('div');"
+         "wrap.style.cssText='overflow:hidden;height:1px'; el.before(wrap); wrap.append(el);"
+         "el.style.transform='translateY(100px)'", "Target hidden"),
+        ("const el=document.querySelector('#cutover'); el.parentNode.replaceWith(el); el.style.transform=''; el.hidden = true", "Target hidden"),
+        ("document.querySelector('#cutover').hidden = false; document.querySelector('#replicate').textContent = 'Changed'", "Needs review"),
+        ("document.querySelector('#replicate').textContent = 'Before'; document.body.append(document.querySelector('#cutover').cloneNode(true))", "Needs review"),
+        ("document.querySelectorAll('#cutover').forEach(el => el.remove())", "Target removed"),
+    ]:
+        frame()
+        js(change)
+        top()
+        button("Reveal")
+        wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === arguments[0]", status))
+        assert js("return !!document.querySelector('[data-scena-outline]')?.checkVisibility()") == (status == "Attached")
+    saved = js("return fetch('/api' + location.pathname).then(r => r.json())")
+    assert saved["threads"][0]["original_target"] == original
+    frame()
+    js("""const button = document.createElement('button');
+          button.id = 'cutover'; button.setAttribute('data-scena-anchor', '');
+          button.setAttribute('aria-pressed', 'false');
+          button.style.cssText='width:150px;white-space:nowrap;overflow:hidden';
+          button.textContent='x'.repeat(100000); document.body.append(button);
+          const measure = Range.prototype.getClientRects;
+          window.measurements = 0;
+          Range.prototype.getClientRects = function() { window.measurements++; return measure.call(this) }""")
+    top()
+    button("Inspect")
+    pick()
+    assert js("return document.body.textContent.includes('Target evidence truncated')")
+    frame()
+    assert 1 < js("return window.measurements") < 9000
+    top()
+    for name, markup, expected, incomplete in [
+        ("inline-overflow", 'Step <span style="overflow:hidden">1</span>', "Step 1", False),
+        ("first-child", '<span>private first child</span>Visible'
+                        '<style>button>span:first-child{display:none}button::before{content:"Step "}</style>',
+                        "Step Visible", False),
+        ("first-line", '<style>.line::first-line{color:transparent}</style>'
+                       '<span class="line" style="display:inline-block"><b>private line</b></span>Visible',
+                       "Visible", True),
+        ("line-background", '<style>.line{color:black;background:white}.line::first-line{background:black}</style>'
+                            '<span class="line" style="display:inline-block">private first line</span>Visible',
+                            "Visible", True),
+        ("root-cover", '<style>html::after{content:"";position:fixed;inset:0;background:black;'
+                       'width:140px;pointer-events:none}button{width:200px;text-align:left}</style>private label', "", True),
+        ("hidden-host-cover", '<style>i{visibility:hidden}i::after{visibility:visible;content:"";'
+                              'position:fixed;inset:0;background:black;pointer-events:none}</style>'
+                              'private label<i></i>', "", True),
+        ("scaled-cover", '<span style="position:relative;display:inline-block;width:120px"><b style="margin-left:24px">private label</b>'
+                         '<i style="position:absolute;left:0;top:0;width:8px;height:100%;background:black;'
+                         'overflow:hidden;transform:scaleX(16);transform-origin:left;pointer-events:none"></i></span>',
+                         "", True),
+        ("dark-canvas", "private label", "", True),
+        ("escaped-label", '<style>button{position:relative;width:260px}</style>'
+                          'Visible<span style="display:inline-block;width:0;height:0;overflow:hidden">'
+                          '<span id="escape" style="position:absolute;left:200px;top:0">Suffix</span></span>',
+                          "Visible", True),
+        ("scaled-ink", '<style>button{position:relative;width:450px;height:140px}'
+                       '#scaled{position:absolute;top:5px;left:12px;transform:scaleX(5);transform-origin:left}'
+                       '#ink{font:80px serif}#tiny{position:absolute;top:27px;font:4px serif}</style>'
+                       '<span id="tiny">X</span><span id="scaled"><span id="ink">f</span></span>'
+                       '<script>tiny.style.left=(12+Math.ceil(scaled.getBoundingClientRect().width)+4)+"px"</script>',
+                       "", True),
+        ("bidi", 'Step <bdo dir="rtl"><span>123</span></bdo>', "Step", True),
+        ("bidi-controls", '&#x202e;<span>123</span>&#x202c;', "", True),
+        ("upright-ink", '<style>button{position:relative;width:200px;height:140px}'
+                        '#ink{position:absolute;top:5px;left:12px;font:80px serif}'
+                        '#tiny{position:absolute;top:12px;font:4px serif}</style>'
+                        '<span id="tiny">X</span><span id="ink">f</span>'
+                        '<script>tiny.style.left=(12+Math.ceil(ink.getBoundingClientRect().width))+"px"</script>',
+                        "f", True),
+        ("generated-overhang", '<style>button{position:relative;width:400px;height:140px}'
+                               '#ink{position:absolute;top:5px;left:12px;font:80px serif}'
+                               '#ink::before{content:"last f"}'
+                               '#tiny{position:absolute;top:27px;font:4px serif}</style>'
+                               '<span id="tiny">X</span><span id="ink"></span>'
+                               '<script>tiny.style.left=(12+Math.ceil(ink.getBoundingClientRect().width))+"px"</script>',
+                               "", True),
+        ("italic-ink", '<style>button{position:relative;width:200px;height:100px}'
+                       '#ink{position:absolute;top:0;left:0;font:italic 80px serif}'
+                       '#tiny{position:absolute;top:12px;font:4px serif}</style>'
+                       '<span id="tiny">private</span><i id="ink">f</i>'
+                       '<script>tiny.style.left=ink.offsetWidth+"px"</script>', "", True),
+        ("escaped-cover", '<span style="position:relative">private label'
+                          '<i style="display:inline-block;width:0;height:0;overflow:hidden">'
+                          '<b style="position:absolute;inset:0;background:black;pointer-events:none"></b>'
+                          '</i></span>', "", True),
+        ("overflow-backdrop", '<style>button{background:black;color:black}</style>'
+                              '<span style="display:inline-block;width:0;background:white;white-space:nowrap">'
+                              'private label</span>', "", True),
+        ("overflow-pseudo", '<style>i::after{content:"████████████";background:black}</style>'
+                           '<span style="position:relative">private label<i style="position:absolute;'
+                           'left:0;top:0;width:0;white-space:nowrap"></i></span>', "", True),
+        ("offscreen-generated-cover", '<style>body{margin:0}button{position:relative;width:400px}button::before{'
+                                      'content:"████████████████";position:absolute;left:-20px;'
+                                      'top:0;width:1px;white-space:nowrap;pointer-events:none;'
+                                      'font:32px monospace}</style>private label', "", True),
+        ("generated-glyphs", '<style>i::before{content:"████████████"}</style>'
+                             '<span style="position:relative">private label<i style="position:absolute;'
+                             'left:0;top:0;width:0;white-space:nowrap;pointer-events:none"></i></span>', "", True),
+        ("outside-marker", '<span style="position:relative">private label'
+                           '<i style="display:list-item;position:absolute;left:40px;top:0;pointer-events:none"></i>'
+                           '<style>i::marker{content:"████████████"}</style></span>', "", True),
+        ("generated-marker", '<span>private label</span><i style="position:relative;pointer-events:none"></i>'
+                             '<style>i::before{content:"";display:list-item;position:absolute;inset:0;'
+                             'font:48px sans-serif}</style>', "", True),
+        ("animated-cover", '<span style="position:relative">private label'
+                           '<i id="cover" style="position:absolute;left:100%;width:1px;height:12px"></i></span>'
+                           '<script>cover.animate([{outline:"100px solid black"},{outline:"101px solid black"}],'
+                           '{duration:10000,iterations:Infinity})</script>', "", True),
+        ("overflow-glyphs", '<span style="position:relative">private label'
+                            '<i style="position:absolute;left:0;top:0;width:0;white-space:nowrap;'
+                            'pointer-events:none">████████████</i></span>', "", True),
+        ("ancestor-shadow", '<style>body{background:white}button{background:transparent}</style>'
+                            '<span style="display:inline-block;width:120px;height:18px;'
+                            'box-shadow:120px 0 black"><b style="position:relative;left:120px;'
+                            'white-space:nowrap;color:black">private label</b></span>', "", True),
+        ("static-cover", '<style>span::after{content:"";display:inline-block;width:120px;height:20px;'
+                         'margin-left:-120px;background:black}</style><span>private label</span>', "", True),
+        ("image-only", '<svg width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>', "", True),
+        ("filter-overflow", '<span style="position:relative">private label'
+                            '<i style="position:absolute;left:-120px;top:0;width:120px;height:24px;'
+                            'background:black;filter:drop-shadow(120px 0 black)"></i></span>', "", True),
+        ("closed-shadow", '<span id="host">private label</span><script>'
+                          'document.querySelector("#host").attachShadow({mode:"closed"}).innerHTML='
+                          '\'<slot></slot><i style="position:absolute;inset:0;background:black"></i>\'</script>', "", True),
+        ("declarative-shadow", '<span id="host"><template shadowrootmode="closed"><slot></slot>'
+                               '<i style="position:absolute;inset:0;background:black"></i></template>'
+                               'private label</span>', "", True),
+        ("inset-shadow", '<span style="color:black;background:white;box-shadow:inset 0 0 0 100px black">'
+                         '<b>private label</b></span>Visible', "Visible", True),
+        ("canvas", '<canvas width="100" height="24"></canvas>Visible', "Visible", True),
+        ("style-scope", '<style>body{counter-reset:step}i{counter-increment:step}'
+                        'button::before{content:counter(step)}</style>Visible', "Visible", True),
+        ("shadow", '<span style="position:relative;display:inline-block">private label'
+                   '<i style="position:absolute;top:0;bottom:0;left:-100px;'
+                   'width:100px;box-shadow:100px 0 0 black;pointer-events:none"></i></span>'
+                   '<span style="margin-left:120px">Visible</span>', "Visible", True),
+        ("thin-clip", '<span style="display:inline-block;height:1px;overflow:hidden;line-height:1">'
+                      'private clipped label</span>Visible', "Visible", True),
+        ("unsupported-paint", '<span style="text-emphasis:filled">Unsupported</span>', "", True),
+        ("backface", '<span style="display:inline-block;transform:rotateY(180deg);backface-visibility:hidden">'
+                     'private face</span>Visible', "Visible", True),
+        ("visible-suffix", '<style>span{visibility:hidden}span::after{visibility:visible;content:" one"}</style>'
+                           'Visible<span></span>', "Visible", True),
+        ("boxless-prefix", '<style>button::before{display:contents;content:"Step "}</style>Visible',
+                           "Visible", True),
+        ("empty-host", '<style>button{background:white;color:black}button:empty{background:black}'
+                       'button::before{content:"private prefix"}</style>', "", True),
+        ("translucent", '<span style="background:black;color:rgba(0,0,0,.5)">private label</span>Visible',
+                        "Visible", True),
+        ("same-color", '<span style="background:black"><b style="color:black">private label</b>'
+                       '</span>Visible', "Visible", True),
+        ("distant-shadow", '<i style="position:absolute;left:500px;top:300px;width:30px;height:30px;'
+                           'box-shadow:0 2px 12px black"></i>Visible', "Visible", False),
+        ("rounded", '<span style="display:inline-block;position:relative;overflow:hidden;'
+                    'width:100px;height:100px;border-radius:50%"><b style="position:absolute;'
+                    'top:0;left:0;font-size:4px">private</b></span>Visible', "Visible", True),
+        ("svg-stroke", '<span style="position:relative">private label<svg width="1" height="30" '
+                       'style="position:absolute;left:-5px;top:0;overflow:visible;pointer-events:none">'
+                       '<path d="M0 0v30" stroke="black" stroke-width="240"/></svg></span>', "", True),
+        ("shadow-prose", "Explain shadowrootmode", "Explain shadowrootmode", False),
+        ("boxless-text", "Visible text", "Visible text", False),
+        ("boxless-anchor", '<span>Visible child</span>', "Visible child", False),
+        ("svg-paint", '<svg width="90" height="25"><text y="20" fill="none" stroke="none">'
+                      'private SVG</text></svg>Visible', "Visible", True),
+        ("redacted", '<span style="position:relative">private label<i aria-hidden="true" '
+                     'style="position:absolute;inset:0;background:black;pointer-events:none"></i></span>Visible',
+                     "Visible", True),
+        ("pseudo-cover", '<style>.redacted{position:relative}.redacted::after{content:"";position:absolute;'
+                         'inset:0;background:black;pointer-events:none}</style>'
+                         '<span class="redacted">private label</span>Visible', "Visible", True),
+        ("hidden-context", "Visible", "Visible", False),
+        ("masked", '<span style="-webkit-text-security:disc">private masked text</span>Visible', "Visible", True),
+        ("mask-image", '<span style="mask-image:linear-gradient(transparent,transparent)">'
+                       '<b>private masked text</b></span>Visible', "Visible", True),
+        ("contain", '<span style="display:inline-block;position:relative;width:5px;contain:paint">'
+                    '<b style="position:absolute;left:40px">private clipped text</b></span>Visible', "Visible", True),
+        ("reversed", '<style>body{counter-reset:reversed(step) 5}button{counter-increment:step -1}'
+                     'button::before{content:counter(step)}</style>Visible', "Visible", True),
+        ("heading", "Visible", "Visible", True),
+        ("filter", '<span style="filter:opacity(0)"><b>private filtered text</b></span>Visible', "Visible", True),
+        ("numbering", '<style>button::before{content:counter(list-item) ". "}</style>Visible', "Visible", True),
+        ("marker", '<style>#target::marker{content:"Step one"}</style>'
+                   'Visible', "Visible", True),
+        ("uppercase", '<span style="text-transform:uppercase">Cutover</span>', "CUTOVER", False),
+        ("scaled", '<span style="display:inline-block;position:relative;width:100px;height:18px;'
+                   'overflow:hidden;transform:scale(.5);transform-origin:left">'
+                   '<span style="position:absolute;left:110px">outside paint</span></span>Visible', "Visible", True),
+        ("roman", '<style>button{counter-increment:step}button::before{content:counter(step,upper-roman)}</style>'
+                 'Visible', "Visible", True),
+        ("empty", '<span hidden>Private</span>', "", False),
+    ]:
+        source = proposal.with_name(name + ".html")
+        if name == "empty-host":
+            source.write_text(markup + '<button id="target" data-scena-anchor></button>')
+        elif name in ("boxless-anchor", "boxless-text"):
+            source.write_text('<span data-scena-anchor id="target" style="display:contents">' + markup + '</span>')
+        elif name == "dark-canvas":
+            source.write_text('<meta name="color-scheme" content="dark"><span id="target" data-scena-anchor '
+                              'style="color:Canvas">' + markup + '</span>')
+        elif name == "hidden-context":
+            source.write_text('<style>i::before{content:"hidden heading"}</style><div hidden><span style="display:contents"><i></i></span></div>'
+                              '<button id="target" data-scena-anchor>' + markup + '</button>')
+        elif name == "heading":
+            source.write_text('<style>h2::before{content:"Plan"}</style><h2></h2>'
+                              '<button id="target" data-scena-anchor>' + markup + '</button>')
+        elif name == "style-scope":
+            source.write_text('<div style="contain:style"><i></i></div><button id="target" data-scena-anchor>'
+                              + markup + '</button>')
+        elif name in ("animated-cover", "outside-marker", "generated-marker"):
+            source.write_text('<span>private context</span><button id="target" data-scena-anchor>' + markup + '</button>')
+        elif name == "marker":
+            source.write_text('<ol><li id="target" data-scena-anchor>' + markup + '</li></ol>')
+        elif name == "numbering":
+            source.write_text('<ol start="7"><li><button id="target" data-scena-anchor>' + markup + '</button></li></ol>')
+        else:
+            source.write_text('<button id="target" data-scena-anchor>' + markup + '</button>')
+        visit(source)
+        button("Inspect")
+        frame()
+        if name == "escaped-label":
+            assert js("""const suffix = document.querySelector('#escape')
+                const rect = suffix.getBoundingClientRect()
+                return rect.left > suffix.parentElement.getBoundingClientRect().right &&
+                    document.elementFromPoint(rect.left+1, rect.top+1) === suffix""")
+        if name in ("italic-ink", "upright-ink", "generated-overhang", "scaled-ink"):
+            assert js("""const ink = document.querySelector('#ink')
+                const ctx = document.createElement('canvas').getContext('2d')
+                ctx.font = getComputedStyle(ink).font
+                const inkRect = ink.getBoundingClientRect(), label = tiny.getBoundingClientRect()
+                return inkRect.right <= label.left + 1 &&
+                    inkRect.left + (ink.parentElement.id === 'scaled' ? 5 : 1) *
+                        ctx.measureText(ink.textContent || 'last f').actualBoundingBoxRight > label.left""")
+        if name == "animated-cover":
+            assert js("return document.getAnimations().some(a => a.playState === 'running')")
+        if name == "offscreen-generated-cover":
+            assert js("""const host = document.querySelector('#target')
+                const css = getComputedStyle(host, '::before')
+                const boxRight = host.getBoundingClientRect().left + host.clientLeft +
+                    parseFloat(css.left) + parseFloat(css.width)
+                const ctx = document.createElement('canvas').getContext('2d')
+                ctx.font = css.font
+                const label = document.createRange()
+                label.selectNodeContents(document.querySelector('#target').lastChild)
+                return boxRight < 0 && host.scrollWidth === host.clientWidth &&
+                    boxRight - 1 + ctx.measureText(JSON.parse(css.content)).actualBoundingBoxRight >
+                    label.getBoundingClientRect().right""")
+        if name == "generated-marker":
+            assert js("""const pseudo = getComputedStyle(document.querySelector('i'), '::before');
+                return pseudo.display.includes('list-item') && pseudo.listStyleType !== 'none'""")
+        if name == "outside-marker":
+            assert js("return getComputedStyle(document.querySelector('i'), '::marker').content.includes('█')")
+        if name == "canvas":
+            js("document.querySelector('canvas').getContext('2d').fillText('Step one', 0, 12)")
+        if name == "boxless-text":
+            key("\ue007")
+        elif name == "boxless-anchor":
+            assert outlined(js, "#target span", frame, top)
+            click("#target span")
+        else:
+            js("document.querySelector('#target').click()")
+        top()
+        wait_for(lambda: js("return document.querySelector('textarea')?.checkVisibility()"))
+        if name == "empty":
+            assert not js("return document.body.textContent.includes('Target evidence incomplete')")
+            assert js("return document.querySelector('label input').value") == ""
+        if name in ("image-only", "canvas"):
+            assert js("return document.body.textContent.includes('Target evidence incomplete')")
+        if name in ("backface", "image-only"):
+            assert js("return document.querySelector('label input').value") == ""
+            enter_text("Reviewer observation", "label input")
+        enter_text("Check " + name)
+        button("Post comment")
+        wait_for(lambda: js("return !!document.querySelector('article')"))
+        saved = js("return fetch('/api' + location.pathname).then(r => r.json())")
+        target = saved["threads"][0]["original_target"]
+        if name in ("generated-glyphs", "overflow-glyphs", "animated-cover", "outside-marker", "generated-marker"):
+            assert all("private" not in target[key] for key in ("quote", "label", "before", "after")), target
+        assert target["quote"] == expected and target["label"] == (
+            "Reviewer observation" if name in ("backface", "image-only") else expected), (name, target)
+        assert bool(target.get("incomplete")) == incomplete, name
+        if name in ("hidden-context", "first-child", "distant-shadow", "shadow-prose", "boxless-anchor", "boxless-text"):
+            button("Reveal")
+            wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+            if name == "boxless-anchor":
+                frame()
+                assert outlined(js, "#target span", frame, top)
+                top()
+            continue
+        if name == "inline-overflow":
+            button("Reveal")
+            wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+            frame()
+            js("document.querySelector('#target span').textContent='2'")
+            top()
+        if name == "uppercase":
+            button("Reveal")
+            wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+            frame()
+            js("document.querySelector('#target span').style.textTransform='none'")
+            top()
+        if name == "canvas":
+            frame()
+            js("const ctx=document.querySelector('canvas').getContext('2d');"
+               "ctx.clearRect(0,0,100,24);ctx.fillText('Step two', 0, 12)")
+            top()
+        if name == "visible-suffix":
+            frame()
+            js("""document.querySelector('style').sheet.insertRule('span::after{content:" two"!important}')""")
+            top()
+        if name == "boxless-prefix":
+            frame()
+            js("""document.querySelector('style').sheet.insertRule('button::before{content:"Changed"!important}')""")
+            top()
+        if name == "heading":
+            frame()
+            js("""document.querySelector('style').sheet.insertRule('h2::before{content:"Changed"!important}')""")
+            top()
+        if name == "reversed":
+            frame()
+            assert "reversed(step)" in js("return getComputedStyle(document.body).counterReset")
+            js("document.body.style.counterReset='reversed(step) 8'")
+            top()
+        if name == "numbering":
+            frame()
+            js("document.querySelector('ol').start = 9")
+            top()
+        if name == "marker":
+            frame()
+            js("""document.querySelector('style').sheet.insertRule('#target::marker{content:"Step two"!important}')""")
+            top()
+        button("Reveal")
+        wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Needs review'"))
+    numbered = proposal.with_name("numbered.html")
+    numbered.write_text('''<style>body{counter-reset:step}head + body:last-child button{counter-increment:step}
+                        button::before{content:counter(step) ". "}</style>
+                        <button data-scena-anchor id="replicate" aria-pressed="true">Replicate</button><button
+                        data-scena-anchor id="cutover" aria-pressed="false">Cutover</button><button
+                        data-scena-anchor id="verify">Verify</button><script>
+                        window.artifactChanges = 0;
+                        window.addEventListener('toggle', () => {
+                          window.artifactChanges++;
+                          document.querySelector('#cutover').ariaPressed = 'true';
+                        }, true);
+                        new MutationObserver((records, observer) => {
+                          observer.disconnect();
+                          window.artifactChanges += records.length;
+                          document.querySelector('#replicate').ariaPressed = 'false';
+                          document.querySelector('#cutover').ariaPressed = 'true';
+                        }).observe(document.documentElement, {
+                          childList:true, subtree:true, attributes:true, characterData:true
+                        });
+                        </script>''')
+    visit(numbered)
+    wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Ready'"))
+    def check_step():
+        assert js("""return [window.artifactChanges, document.body.matches('head + body:last-child'),
+                             document.querySelector('#replicate').ariaPressed,
+                             document.querySelector('#cutover').ariaPressed]""") == [0, True, "true", "false"]
+    frame()
+    check_step()
+    top()
+    button("Inspect")
+    frame()
+    js("document.querySelector('#cutover').click()")
+    check_step()
+    top()
+    enter_text("Check adjacent counters.")
+    button("Post comment")
+    wait_for(lambda: js("return !!document.querySelector('article')"))
+    saved = js("return fetch('/api' + location.pathname).then(r => r.json())")
+    target = saved["threads"][0]["original_target"]
+    assert [target[key] for key in ("before", "quote", "after")] == [
+        "1. Replicate", "2. Cutover", "3. Verify"], target
+    reference = js("return document.querySelector('[data-testid=reference]').textContent")
+    frame()
+    js("""window.lookupChanges = 0;
+          new MutationObserver(records => window.lookupChanges += records.length)
+            .observe(document.documentElement, {childList:true, subtree:true, attributes:true})""")
+    top()
+    assert lookup(reference)["current_target_status"] == "attached"
+    frame()
+    check_step()
+    assert js("return window.lookupChanges") == 0
+    top()
+    button("Reveal")
+    wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+    frame()
+    check_step()
+    js("""document.querySelector('style').sheet.insertRule('#replicate::before{content:"Old "}')""")
+    top()
+    button("Reveal")
+    wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Needs review'"))
+    root_fixture = proposal.with_name("root.html")
+    root_fixture.write_text('<style>button span::before{content:"Cut"}button::after{content:"over"}'
+                            'i::before{content:"private";position:absolute;left:-9999px}</style>'
+                            '<button id="generated" data-scena-anchor><span></span><i></i></button>')
+    visit(root_fixture)
+    button("Inspect")
+    frame()
+    js("document.querySelector('#generated').click()")
+    top()
+    wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'Cutover'"))
+    root_fixture.write_text('<html data-scena-anchor id="entire"><body>Whole document</body></html>')
+    visit(root_fixture)
+    button("Inspect")
+    frame()
+    js("document.body.click()")
+    top()
+    wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'Whole document'"))
+    print("Bounded visible evidence survived hidden, changed, duplicate and removed anchors.")
+
+
 def main():
     with tempfile.TemporaryDirectory() as temp:
-        env = dict(os.environ, SCENA_PROFILE=temp + "/scena")
+        env = dict(os.environ, XDG_RUNTIME_DIR=temp + "/runtime", XDG_STATE_HOME=temp + "/state #private")
+        env.pop("SCENA_PROFILE", None)
+        Path(env["XDG_RUNTIME_DIR"]).mkdir()
         binary = ROOT / "target/debug/scena"
 
         def open_artifact(source):
             output = subprocess.check_output(
                 [binary, "open", "--no-browser", source], env=env, cwd=temp, text=True
             )
-            return output.splitlines()[1]
+            review, browser_url, _ = output.splitlines()
+            assert review.startswith("Review ") and browser_url.startswith("file:///")
+            return browser_url
 
         driver = subprocess.Popen(
             ["chromedriver", "--port=0"], stdout=subprocess.PIPE,
@@ -57,13 +654,14 @@ def main():
                 "browserName": "chrome", "goog:chromeOptions": {
                     "binary": "/usr/bin/chromium",
                     "args": ["--headless", "--force-dark-mode", "--disable-dev-shm-usage",
+                             "--enable-blink-features=CSSCounterResetReversed",
                              "--user-data-dir=" + temp + "/browser"]
                 }
             }}})
             prefix = "/session/" + session["sessionId"]
 
-            def js(script):
-                return call(prefix + "/execute/sync", {"script": script, "args": []})
+            def js(script, *args):
+                return call(prefix + "/execute/sync", {"script": script, "args": args})
 
             def visit(path):
                 call(prefix + "/url", {"url": open_artifact(path)})
@@ -80,29 +678,409 @@ def main():
                     return True
                 wait_for(interact)
 
+            def top():
+                call(prefix + "/frame", {"id": None})
+
+            def frame():
+                call(prefix + "/frame", {"id": 0})
+
+            def button(label, reference=None):
+                def enabled():
+                    return js("""return [...document.querySelectorAll('button')].find(b =>
+                        b.textContent.trim() === arguments[0] && b.checkVisibility() && !b.disabled &&
+                        (!arguments[1] || b.closest('article')?.querySelector('code')?.textContent === arguments[1]))""", label, reference)
+                element = wait_for(enabled)
+                call(prefix + "/element/" + next(iter(element.values())) + "/click", {})
+
+            def ready():
+                return js("return document.querySelector('[role=status]')?.textContent === 'Ready'")
+
+            def pick():
+                frame()
+                click("#cutover")
+                assert js("return document.getElementById('replicate').getAttribute('aria-pressed')") == "true"
+                assert js("return document.getElementById('cutover').getAttribute('aria-pressed')") == "false"
+                assert js("return document.getElementById('replication').checkVisibility()")
+                top()
+                wait_for(lambda: js("return document.querySelector('textarea')?.checkVisibility()"))
+
+            def enter_text(body, selector="textarea"):
+                element = call(prefix + "/element", {"using": "css selector", "value": selector})
+                call(prefix + "/element/" + next(iter(element.values())) + "/value", {"text": body})
+
             try:
                 print("Chromium", session["capabilities"]["browserVersion"])
                 call(prefix + "/goog/cdp/execute", {"cmd": "Emulation.setEmulatedMedia",
                      "params": {"features": [{"name": "prefers-color-scheme", "value": "dark"}]}})
-                visit(ROOT / "poc/proposal.html")
+                proposal = Path(temp) / "proposal.html"
+                shutil.copyfile(ROOT / "poc/proposal.html", proposal)
+                with proposal.open("a") as source:
+                    source.write("""<script>if (location.hash === '#silent') {
+                        const parse = JSON.parse;
+                        JSON.parse = function(...args) {
+                            const value = parse(...args);
+                            if (value?.type === 'hello') {
+                                window.silentHook = true;
+                                return null;
+                            }
+                            return value;
+                        };
+                    }</script>""")
+                source_link = Path(temp) / "proposal-alias.html"
+                source_link.symlink_to(proposal)
+                original_launcher = open_artifact(source_link)
+                call(prefix + "/url", {"url": original_launcher})
                 wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Ready'"))
                 assert js("return document.querySelector('iframe').getAttribute('sandbox')") == "allow-scripts"
-                assert js("return matchMedia('(prefers-color-scheme: dark)').matches")
+                wait_for(lambda: js("return matchMedia('(prefers-color-scheme: dark)').matches"))
                 preview_url = js("return document.querySelector('iframe').src")
                 call(prefix + "/frame", {"id": 0})
-                assert js("return matchMedia('(prefers-color-scheme: dark)').matches")
-                for button, section, expected in [
+                wait_for(lambda: js("return matchMedia('(prefers-color-scheme: dark)').matches"))
+                for step, section, expected in [
                     ("cutover", "switch", "Route new traffic to the replacement service."),
                     ("replicate", "replication", "Replicate traffic to the new service."),
                 ]:
-                    click("#" + button)
-                    assert js(f"return document.getElementById('{button}').getAttribute('aria-pressed')") == "true"
+                    click("#" + step)
+                    assert js(f"return document.getElementById('{step}').getAttribute('aria-pressed')") == "true"
                     assert js(f"return document.getElementById('{section}').checkVisibility()")
                     assert js(f"return document.getElementById('{section}').textContent") == expected
-                    print(button, "pressed;", expected)
+                    print(step, "pressed;", expected)
+                js("""const anchor=document.querySelector('#cutover');
+                      const scroll=document.createElement('div');
+                      scroll.id='steps-scroll';
+                      scroll.style.cssText='overflow:auto;height:44px';
+                      anchor.before(scroll); scroll.append(anchor);
+                      const spacer=document.createElement('div'); spacer.style.height='400px'; scroll.append(spacer)""")
+                js("""const cutover=document.querySelector('#cutover');
+                      for (const type of ['pointerover', 'pointermove','mouseover','mouseenter']) {
+                        cutover.addEventListener(type, () => {
+                          document.body.dataset.hoverAction = type;
+                          cutover.click();
+                        });
+                      }""")
+                js("document.body.dataset.frameIdentity = 'before-thread'")
+                top()
+                js("""window.previewMessages = []; addEventListener('message', e => {
+                      if (e.source === document.querySelector('iframe')?.contentWindow)
+                        window.previewMessages.push(e.data)
+                    })""")
+                button("Inspect")
+                pick()
+                frame()
+                assert js("return document.body.dataset.hoverAction === undefined")
+                top()
+                js("""const field=document.querySelector('textarea');
+                      const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;
+                      window.editDraft = value => { set.call(field, value);
+                        field.dispatchEvent(new Event('input', {bubbles:true})) };
+                      window.editDraft('🍋'.repeat(8193))""")
+                assert js("return document.querySelector('#comment-limit').textContent.includes('Remove 1 more character')")
+                assert js("return document.querySelector('section button').disabled")
+                js("window.editDraft('🍋'.repeat(8192))")
+                assert not js("return document.querySelector('section button').disabled")
+                js("window.editDraft('')")
+                enter_text("Explain the rollback.")
+                # Stall the response after commit until the request deadline expires.
+                js("""const request = window.fetch;
+                      window.fetch = async (...args) => {
+                        const response = await request(...args);
+                        if (args[1]?.method === 'POST') {
+                          window.fetch = request;
+                          const signal = args[1].signal;
+                          signal.throwIfAborted();
+                          return new Promise((_, reject) => signal.addEventListener('abort',
+                            () => reject(signal.reason), {once:true}));
+                        }
+                        return response;
+                      }""")
+                button("Post comment")
+                wait_for(lambda: js("return document.querySelector('textarea')?.value === 'Explain the rollback.'"))
+                wait_for(lambda: js("return document.querySelector('[role=alert]')?.textContent.includes('unconfirmed')"))
+                button("Retry comment")
+                wait_for(lambda: js("return !document.querySelector('textarea')"))
+                assert js("return document.querySelectorAll('article').length") == 1
+                wait_for(lambda: js("return document.querySelector('[data-testid=reference]')?.textContent.includes('/')"))
+                frame()
+                js("document.querySelector('#steps-scroll').scrollTop=300")
+                assert js("const el=document.querySelector('#cutover');"
+                          "return el.getBoundingClientRect().bottom <= el.parentNode.getBoundingClientRect().top")
+                top()
+                button("Reveal")
+                frame()
+                wait_for(lambda: outlined(js, "#cutover", frame, top))
+                top()
+                wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+                frame()
+                assert js("""const el = document.querySelector('#cutover'), port = el.parentElement;
+                    const text = document.createRange(); text.selectNodeContents(el);
+                    port.scrollTop = text.getBoundingClientRect().y + text.getBoundingClientRect().height / 2 -
+                        port.getBoundingClientRect().top + port.scrollTop;
+                    const clip = port.getBoundingClientRect().top, label = text.getBoundingClientRect();
+                    return label.top < clip && label.bottom > clip""")
+                top()
+                button("Reveal")
+                frame()
+                wait_for(lambda: js("return document.querySelector('#steps-scroll').scrollTop === 0"))
+                assert outlined(js, "#cutover", frame, top)
+                top()
+                wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+                reference = js("return document.querySelector('[data-testid=reference]').textContent")
+                def attached():
+                    output = subprocess.check_output(
+                        [binary, "threads", "show", reference, "--json"], env=env, cwd=temp
+                    )
+                    return json.loads(output)["current_target_status"] == "attached"
+                frame()
+                js("""window.lookupMutations = 0;
+                      new MutationObserver(records => window.lookupMutations += records.length)
+                        .observe(document.documentElement, {childList:true, subtree:true, attributes:true})""")
+                top()
+                wait_for(attached)
+                frame()
+                assert js("return window.lookupMutations") == 0
+                js("""document.querySelector('#cutover').textContent='Replacement';
+                      document.querySelector('#steps-scroll').scrollTop=300""")
+                top()
+                button("Reveal")
+                wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Needs review'"))
+                frame()
+                assert js("return document.querySelector('#steps-scroll').scrollTop") == 300
+                js("document.querySelector('#cutover').textContent='2. Cut over'")
+                top()
+                button("Reveal")
+                wait_for(lambda: js("return document.querySelector('article > p:last-child')?.textContent === 'Attached'"))
+                button("Resolve")
+                button("Reopen")
+                frame()
+                assert js("return document.body.dataset.frameIdentity") == "before-thread"
+                assert js("return document.querySelector('#replicate').getAttribute('aria-pressed')") == "true"
+                assert js("return document.querySelector('#cutover').getAttribute('aria-pressed')") == "false"
+                assert js("return document.querySelector('#replication').checkVisibility() && !document.querySelector('#switch').checkVisibility()")
+                top()
+                print("Cutover revealed, resolved and reopened with Replicate active in the same document.")
+
+                button("Inspect")
+                pick()
+                enter_text("Keep my draft.")
+                original_src = js("return document.querySelector('iframe').src")
+                replacement = proposal.with_suffix(".new")
+                replacement.write_text(proposal.read_text() + "<!-- replacement -->")
+                replacement.replace(proposal)
+                wait_for(lambda: js("return document.querySelector('iframe')?.src !== arguments[0]", original_src) and ready())
+                assert js("return document.querySelector('textarea')?.value") == "Keep my draft."
+                assert js("return document.body.textContent.includes('Pick a target in the current preview.')")
+                pick()
+                button("Post comment")
+                wait_for(lambda: js("return document.body.textContent.includes('Keep my draft.') && !document.querySelector('textarea')?.value"))
+                print("Replacement preserved the draft and accepted the new pick.")
+
+                # A cancellation keeps the original pick usable beyond the readiness deadline.
+                button("Inspect")
+                pick()
+                frame()
+                assert js("""addEventListener('beforeunload', e => e.preventDefault(), {once:true});
+                          return !dispatchEvent(new Event('beforeunload', {cancelable:true}))""")
+                top()
+                time.sleep(5.2)
+                assert ready()
+                assert js("return document.querySelector('section > p')?.textContent === '2. Cut over'")
+                pick()
+
+                # Collect authentic messages from this iframe document before replacing it.
+                js("window.previewMessages = []")
+                button("Reload")
+                wait_for(ready)
+                button("Inspect")
+                pick()
+                messages = js("return window.previewMessages")
+                assert {"ready", "pick"}.issubset({json.loads(m)["type"] for m in messages})
+                frame()
+                js("document.body.dataset.sameDocument='yes'; location.hash='silent'")
+                assert js("return document.body.dataset.sameDocument") == "yes"
+                top()
+                assert ready()
+                frame()
+                js("setTimeout(() => location.reload(), 0)")
+                wait_for(lambda: js("return document.readyState === 'complete' && window.silentHook && document.title === 'Service migration' && !!document.querySelector('#cutover') && !document.body.dataset.sameDocument"))
+                js("for (const message of arguments[0]) parent.postMessage(message, '*')", messages)
+                top()
+                wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Preview did not respond'"))
+                assert js("return !document.querySelector('textarea')")
+                button("Close")
+                assert js("return !document.querySelector('iframe')")
+                button("Reload")
+                wait_for(ready)
+                print("Silent full reload rejected previous messages and timed out. Close and Reload recovered.")
                 call(prefix + "/url", {"url": preview_url})
                 assert js("return document.body.textContent.includes('Open the review URL')")
                 print("Direct preview opened the review URL instruction.")
+                # Write through a different directory so Notify misses both saves.
+                call(prefix + "/url", {"url": original_launcher})
+                wait_for(ready)
+                alias_dir = Path(temp) / "aliases"
+                alias_dir.mkdir()
+                alias = alias_dir / "proposal.html"
+                os.link(proposal, alias)
+                accepted = proposal.read_text()
+                def lookup(ref=reference):
+                    return json.loads(subprocess.check_output(
+                        [binary, "threads", "show", ref, "--json"], env=env, cwd=temp))
+                alias.write_text('<img src="unavailable.png">')
+                assert lookup()["source_status"] == "invalid"
+                wait_for(lambda: js("return document.body.textContent.includes('Invalid source')"))
+                old_frame = js("return document.querySelector('iframe').src")
+                alias.write_text(accepted + '<p id="hardlink-save">Changed through alias</p>')
+                assert lookup()["source_status"] == "available"
+                wait_for(lambda: ready() and js("return document.querySelector('iframe').src !== arguments[0]", old_frame))
+                frame()
+                assert js("return !!document.querySelector('#hardlink-save')")
+                top()
+                subprocess.run([binary, "stop"], env=env, check=True)
+                proposal.unlink()
+                source_link.unlink()
+                shutil.rmtree(env["XDG_RUNTIME_DIR"])
+                call(prefix + "/url", {"url": original_launcher})
+                wait_for(lambda: js("return document.querySelector('#recovery')?.checkVisibility()"))
+                recovery = shlex.split(js("return document.querySelector('#recovery code').textContent"))
+                assert recovery == ["scena", "open", "--review", reference.split("/")[0], "--no-browser"]
+                reopened = subprocess.check_output([binary, *recovery[1:]], env=env, text=True)
+                assert reopened.splitlines()[0] == "Review " + reference.split("/")[0]
+                assert lookup()["source_status"] == "unavailable"
+                call(prefix + "/url", {"url": reopened.splitlines()[1]})
+                wait_for(ready)
+                assert js("return document.body.textContent.includes('Source unavailable')")
+                frame()
+                click("#cutover")
+                assert js("return document.querySelector('#switch').checkVisibility()")
+                click("#replicate")
+                top()
+                button("Threads")
+                def thread_state():
+                    return js("""return [...document.querySelectorAll('article')].find(a =>
+                        a.querySelector('code').textContent === arguments[0])?.querySelector('span').textContent""", reference)
+                assert thread_state() == "Open"
+                button("Resolve", reference)
+                wait_for(lambda: thread_state() == "Resolved")
+                assert lookup()["lifecycle"] == "resolved"
+                button("Reopen", reference)
+                wait_for(lambda: thread_state() == "Open")
+                assert lookup()["lifecycle"] == "open"
+                print("CLI reconciliation updated the live shell. Launcher recovery restored Browse and owner writes after source loss.")
+                def key(value):
+                    call(prefix + "/actions", {"actions": [{"type": "key", "id": "keyboard",
+                         "actions": [{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}]}]})
+
+                check_evidence(proposal, js, visit, pick, click, key, enter_text, button, frame, top, wait_for, lookup)
+                boxless = Path(temp) / "boxless-navigation.html"
+                boxless.write_text('<button id="start" data-scena-anchor>Start</button>'
+                                   '<div style="height:140vh"></div><div id="port" style="overflow:auto;height:50px">'
+                                   '<div style="height:200px"></div><a id="end" data-scena-anchor '
+                                   'style="display:contents" href="#activated">Finish</a></div>')
+                visit(boxless)
+                wait_for(ready)
+                button("Inspect")
+                key("\ue015")
+                frame()
+                assert js("""const el=document.querySelector('#end'), range=document.createRange();
+                    range.selectNodeContents(el);
+                    const rect=range.getBoundingClientRect();
+                    return scrollY > 0 && document.querySelector('#port').scrollTop > 0
+                      && el === document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)""")
+                top()
+                key("\ue007")
+                wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'Finish'"))
+                frame()
+                assert js("return location.hash === ''")
+                top()
+                inputs = Path(temp) / "inputs.html"
+                inputs.write_text('<h2 data-scena-anchor id="first">First</h2>'
+                                  '<div style="overflow:hidden;height:1px"><span style="position:relative;top:40px" '
+                                  'data-scena-anchor id="clipped">Clipped</span></div>'
+                                  '<div style="position:relative"><button data-scena-anchor id="covered">Covered</button>'
+                                  '<i style="position:absolute;inset:0;background:black"></i></div>'
+                                  '<div style="position:relative"><button data-scena-anchor id="masked">Masked</button>'
+                                  '<i style="position:absolute;inset:0;background:black;pointer-events:none"></i></div>'
+                                  '<div id="scroller" style="height:36px;overflow:auto"><div style="height:240px"></div>'
+                                  '<button data-scena-anchor id="second">Second</button></div>'
+                                  '<div style="height:200vh"></div>'
+                                  '<script>for (const type of ["touchstart","touchend","click"])'
+                                  'addEventListener(type, () => document.body.dataset.activated = type)</script>')
+                visit(inputs)
+                wait_for(ready)
+                button("Inspect")
+
+                frame()
+                js("document.body.dispatchEvent(new PointerEvent('pointermove', {bubbles:true}))")
+                top()
+                key("\ue013")  # ArrowUp from empty space selects the last reachable anchor.
+                wait_for(lambda: js("""const hint = document.querySelector('.anchor-hint');
+                    return hint?.checkVisibility() && hint.textContent === 'second'"""))
+                frame()
+                assert js("""const scroller=document.querySelector('#scroller'), button=document.querySelector('#second');
+                    const r=button.getBoundingClientRect(), viewport=scroller.getBoundingClientRect();
+                    return scroller.scrollTop > 0 && r.top >= viewport.top && r.bottom <= viewport.bottom
+                      && document.elementFromPoint(r.left+3,r.top+3) === button && !document.body.dataset.activated""")
+                top()
+                key("\ue007")
+                wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'Second'"))
+                frame()
+                js("""document.querySelector('#second').style.clipPath='circle(50%)';
+                      document.querySelector('#scroller').scrollTop=0""")
+                top()
+                key("\ue013")  # ArrowUp to the first anchor
+                key("\ue015")  # ArrowDown to the offscreen, circle-clipped anchor
+                frame()
+                assert js("""const el=document.querySelector('#second'), r=el.getBoundingClientRect();
+                    return document.querySelector('#scroller').scrollTop > 0
+                      && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) === el && !document.body.dataset.activated""")
+                assert outlined(js, "#second", frame, top)
+                top()
+                key("\ue007")  # Enter
+                wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'second'"))
+                key("\ue00c")  # Escape
+                wait_for(lambda: js("return document.activeElement?.textContent === 'Browse'"))
+                button("Hide threads")
+                button("Inspect")
+                left, top_edge = js("const r=document.querySelector('iframe').getBoundingClientRect(); return [r.left,r.top]")
+                frame()
+                x, y = js("const r=document.querySelector('#first').getBoundingClientRect(); return [r.left+8,r.top+8]")
+                top()
+
+                def touch(kind, x=None, y=None):
+                    points = [] if x is None else [{"x": x + left, "y": y + top_edge}]
+                    call(prefix + "/goog/cdp/execute", {"cmd": "Input.dispatchTouchEvent",
+                         "params": {"type": kind, "touchPoints": points}})
+
+                frame()
+                mx, my = js("const r=document.querySelector('#masked').getBoundingClientRect(); return [r.x+4,r.y+4]")
+                click("#masked")
+                top()
+                touch("touchStart", mx, my)
+                touch("touchEnd")
+                assert not js("return !!document.querySelector('aside')")
+                touch("touchStart", x, y)
+                touch("touchCancel")
+                assert not js("return !!document.querySelector('aside')")
+                touch("touchStart", x, y)
+                touch("touchEnd")
+                wait_for(lambda: js("return document.querySelector('section > p')?.textContent === 'First'"))
+                frame()
+                assert not js("return document.body.dataset.activated")
+                top()
+                # Chromium can suppress compatibility mouse input after touch.
+                # Close the composer with the keyboard before testing scrolling.
+                js("document.querySelector('aside header button').focus()")
+                key("\ue007")
+                wait_for(lambda: js("return !document.querySelector('aside')"))
+                touch("touchStart", x, y + 180)
+                touch("touchMove", x, y + 40)
+                touch("touchEnd")
+                frame()
+                wait_for(lambda: js("return scrollY > 0"))
+                js("scrollTo(0,0)")
+                top()
+                assert not js("return !!document.querySelector('aside')")
+                print("Keyboard scrolled to a button, selected it and escaped. Touch scrolled, cancelled and picked without activation.")
                 routed = Path(temp) / "routed.html"
                 routed.write_text("<p id='details'>Details</p><script>"
                                   "document.body.dataset.initialHash = location.hash;"
@@ -124,9 +1102,13 @@ def main():
                 visit(blocked)
                 wait_for(lambda: js("return document.querySelector('[role=status]')?.textContent === 'Preview did not respond'"))
                 assert js("return [...document.querySelectorAll('button')].some(b => b.textContent === 'Reload')")
-                click("button:last-child")
+                button("Close")
                 assert js("return !document.querySelector('iframe') && document.querySelector('[role=status]').textContent === 'Preview closed'")
                 print("Readiness timeout showed Reload and Close. Close removed the frame.")
+                visit(routed)
+                wait_for(ready)
+                check_reconnect(js("return location.href"), routed,
+                                lambda url: call(prefix + "/url", {"url": url}), js, frame, top)
             finally:
                 call(prefix, method="DELETE")
         finally:
