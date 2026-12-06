@@ -1,5 +1,25 @@
 import assert from 'node:assert/strict'
-import { previewMessage } from '../web/src/bridge.js'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const compileDir = mkdtempSync(join(tmpdir(), 'scena-bridge-'))
+const tsc = fileURLToPath(new URL('../web/node_modules/typescript/bin/tsc', import.meta.url))
+const protocol = fileURLToPath(new URL('../web/src/preview/preview-protocol.ts', import.meta.url))
+let previewMessage
+try {
+  // Run the same validator on every Node version supported by the web package.
+  execFileSync(process.execPath, [tsc, '--ignoreConfig', '--target', 'ES2022', '--module', 'ESNext',
+    '--strict', '--noUncheckedIndexedAccess', '--outDir', compileDir, protocol], { stdio: 'inherit' })
+  const modulePath = join(compileDir, 'preview-protocol.mjs')
+  renameSync(join(compileDir, 'preview-protocol.js'), modulePath)
+  const validator = await import(pathToFileURL(modulePath))
+  previewMessage = validator.previewMessage
+} finally {
+  rmSync(compileDir, { recursive: true, force: true })
+}
 
 const frame = {}
 const ready = { type: 'ready', generation: 'current', document: 'loaded' }

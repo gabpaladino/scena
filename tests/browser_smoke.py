@@ -804,7 +804,16 @@ def check_unmarked_input(source, js, visit, click, key, enter_text, button, fram
     cdp("Input.dispatchMouseEvent", {"type": "mouseReleased", "button": "left", "clickCount": 1, **end})
     button("Comment on selection")
     quote = "replacement service before moving traffic."
-    wait_for(lambda: js("return document.querySelector('section details b')?.textContent") == quote)
+    trigger = 'section[aria-label="Comment draft"] button[aria-expanded]'
+    js("document.querySelector(arguments[0]).focus()", trigger)
+    key("\ue007")
+    wait_for(lambda: js("""const trigger = document.querySelector(arguments[0]);
+        const context = document.getElementById(trigger.getAttribute('aria-controls'));
+        return trigger.getAttribute('aria-expanded') === 'true' && context?.checkVisibility() &&
+            context.querySelector('b')?.textContent === arguments[1]""", trigger, quote))
+    key("\ue00d")
+    assert js("""const trigger = document.querySelector(arguments[0]);
+        return document.activeElement === trigger && trigger.getAttribute('aria-expanded') === 'false'""", trigger)
     assert js("return new Set([...document.querySelectorAll('[data-scena-outline]')].map(el => el.style.top)).size") >= 2
     assert js("return document.querySelector('textarea').value") == "Confirm this passage."
     button("Post comment")
@@ -1181,7 +1190,7 @@ def check_linen(directory, js, visit, click, key, enter_text, button, frame, top
             return visible >= Math.min(box.height, preview.height) - 2 &&
                 style.outlineColor === arguments[0] && style.boxShadow.startsWith(arguments[1])""", stroke, outer)
 
-    for width, height, scale in [(1280, 800, 1), (390, 844, 1), (1280, 800, 2)]:
+    for width, height, scale in [(1280, 800, 1), (768, 480, 1), (390, 844, 1), (1280, 800, 2)]:
         zoom(scale)
         viewport(width, height)
         for starter, scheme, selector, color, font, shell, stroke, outer in [
@@ -1229,11 +1238,12 @@ def check_linen(directory, js, visit, click, key, enter_text, button, frame, top
             wait_for(lambda: visible_outline(selector))
             assert fits_shell()
             assert js("""const aside = document.querySelector('aside'), r = aside.getBoundingClientRect(),
-                preview = document.querySelector('iframe').getBoundingClientRect();
+                canvas = document.querySelector('iframe').parentElement.getBoundingClientRect();
+                const style = getComputedStyle(aside);
                 return matchMedia('(prefers-reduced-motion: reduce)').matches &&
-                    getComputedStyle(aside).scrollBehavior === 'auto' &&
-                    getComputedStyle(aside).transitionDuration === '0s' &&
-                    (innerWidth <= 768 ? r.top >= preview.bottom && preview.height >= 94 : r.left >= preview.right)""")
+                    style.scrollBehavior === 'auto' && style.transitionDuration === '0s' &&
+                    (innerWidth <= 768 ? r.top >= canvas.bottom && canvas.height >= 96 &&
+                        r.width === canvas.width && style.maxHeight !== 'none' : r.left >= canvas.right)""")
             enter_text("Keep this review draft.")
             key("\ue00c")
             wait_for(lambda: focused("Browse"))
@@ -1262,6 +1272,18 @@ def check_linen(directory, js, visit, click, key, enter_text, button, frame, top
             assert js("return !document.querySelector('aside')")
             key("\ue007")
             assert js("return document.querySelector('textarea').value") == draft
+            if width == 1280 and scale == 1:
+                # The enabled primary button keeps its contrasting fill on hover.
+                x, y = js("""const button = [...document.querySelectorAll('aside button')]
+                    .find(button => button.textContent === 'Post comment');
+                    button.scrollIntoView({block: 'nearest'});
+                    const r = button.getBoundingClientRect();
+                    return [r.x + r.width / 2, r.y + r.height / 2]""")
+                cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+                wait_for(lambda: js("""const button = [...document.querySelectorAll('aside button:hover')]
+                    .find(button => button.textContent === 'Post comment');
+                    return button && getComputedStyle(button).backgroundColor === arguments[0]""",
+                    "rgb(44, 98, 74)" if scheme == "light" else "rgb(182, 216, 172)"))
             button("Post comment")
             wait_for(lambda: js("return document.querySelectorAll('article').length === 1"))
             button("Reveal")
@@ -1493,6 +1515,10 @@ def main():
                 element = wait_for(enabled)
                 call(prefix + "/element/" + next(iter(element.values())) + "/click", {})
 
+            def draft_submit_disabled():
+                return js("""return [...document.querySelectorAll('section button')].find(
+                    button => button.textContent === 'Post comment').disabled""")
+
             def ready():
                 return js("return document.querySelector('[role=status]')?.textContent === 'Ready'")
 
@@ -1634,9 +1660,9 @@ def main():
                         field.dispatchEvent(new Event('input', {bubbles:true})) };
                       window.editDraft('🍋'.repeat(8193))""")
                 assert js("return document.querySelector('#comment-limit').textContent.includes('Remove 1 more character')")
-                assert js("return document.querySelector('section button').disabled")
+                assert draft_submit_disabled()
                 js("window.editDraft('🍋'.repeat(8192))")
-                assert not js("return document.querySelector('section button').disabled")
+                assert not draft_submit_disabled()
                 js("window.editDraft('')")
                 comment = "Where do we check whether it’s safe to switch traffic?"
                 enter_text(comment)
@@ -1735,14 +1761,16 @@ def main():
                 button("Inspect")
                 pick()
                 enter_text("Keep my draft.")
+                assert js("return document.activeElement === document.querySelector('textarea')")
                 original_src = js("return document.querySelector('iframe').src")
                 replacement = proposal.with_suffix(".new")
                 replacement.write_text(proposal.read_text() + "<!-- replacement -->")
                 replacement.replace(proposal)
                 wait_for(lambda: js("return document.querySelector('iframe')?.src !== arguments[0]", original_src) and ready())
                 assert js("return document.querySelector('textarea')?.value") == "Keep my draft."
+                assert js("return document.activeElement === document.querySelector('textarea')")
                 assert js("return document.body.textContent.includes('Pick a target in the current preview.')")
-                assert js("return document.querySelector('section button').disabled")
+                assert draft_submit_disabled()
                 pick()
                 button("Post comment")
                 wait_for(lambda: js("return document.body.textContent.includes('Keep my draft.') && !document.querySelector('textarea')?.value"))
