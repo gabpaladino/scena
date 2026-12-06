@@ -157,7 +157,13 @@ impl Owner {
                 .header("Host", self.host())
                 .header("Authorization", format!("Bearer {}", self.token))
                 .body(Full::new(Bytes::copy_from_slice(body)))?;
-            response_text(tx.send_request(req).await?).await
+            let response = tx.send_request(req).await?;
+            // A successful thread lookup returns the entire conversation.
+            if name.starts_with("threads/") && response.status().is_success() {
+                let bytes = response.into_body().collect().await?.to_bytes();
+                return Ok(String::from_utf8(bytes.to_vec())?);
+            }
+            response_text(response).await
         })
         .await?
     }

@@ -14,20 +14,25 @@ export type Target =
 
 export type Box = [left: number, top: number, width: number, height: number]
 export type AttachmentStatus = 'attached' | 'removed' | 'hidden' | 'ambiguous'
-export type RefineDirection = 'parent' | 'child' | 'overlap'
+export type TargetGeometry = { status: AttachmentStatus, box: Box | null }
+export type GeometryTarget = { target: Target, sameRevision: boolean }
+export const geometryBatchSize = 4
 export type PreviewCommand =
-  | { type: 'mode', inspect: boolean, text: boolean }
-  | { type: 'refine', direction: RefineDirection }
-  | { type: 'reveal' | 'observe', target: Target, request: string }
+  | { type: 'mode', inspect: boolean, text: boolean, request: string }
+  | { type: 'observe', target: Target, request: string }
+  | ({ type: 'reveal', request: string, visibleHeight: number } & GeometryTarget)
+  | { type: 'measure', targets: GeometryTarget[], request: string }
 
 type PreviewMessage = { generation: string, document: string } & (
-  | { type: 'ready' | 'browse' }
+  | { type: 'ready' | 'browse' | 'geometry-dirty' }
   | { type: 'blocked', resource: string }
   | ({ type: 'highlight', hint: string } & ({ box: Box | null } | { boxes: Box[] }))
   | { type: 'selection', target: RangeTarget | null }
   | { type: 'pick', target: Target }
+  | { type: 'mode-applied', request: string }
   | { type: 'attachment', request: string, status: AttachmentStatus }
   | { type: 'observation', request: string, status: AttachmentStatus | 'unavailable' }
+  | { type: 'geometry', request: string, results: TargetGeometry[] }
 )
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -77,19 +82,27 @@ function validAttachment(status: unknown): status is AttachmentStatus {
   return status === 'attached' || status === 'removed' || status === 'hidden' || status === 'ambiguous'
 }
 
+function validGeometry(value: unknown): value is TargetGeometry {
+  if (!isRecord(value) || Object.keys(value).length !== 2 || !validAttachment(value.status)) return false
+  if (value.box === null) return true
+  return (value.status === 'attached' || value.status === 'ambiguous') && validBox(value.box) &&
+    value.box[0] >= 0 && value.box[1] >= 0 && value.box[2] > 0 && value.box[3] > 0
+}
+
 function validMessage(msg: unknown, generation: string, documentId: string, size: number): msg is PreviewMessage {
   if (!isRecord(msg) || msg.generation !== generation || msg.document !== documentId) return false
   const fields = Object.keys(msg).length
   switch (msg.type) {
     case 'ready':
     case 'browse':
+    case 'geometry-dirty':
       return fields === 3 && size <= 200
     case 'blocked':
       return fields === 4 && bounded(msg.resource, 180) && !!msg.resource
     case 'highlight':
       return fields === 5 && bounded(msg.hint, 48) &&
-        (msg.box === null || validBox(msg.box) ||
-         (Array.isArray(msg.boxes) && msg.boxes.length <= 64 && msg.boxes.every(validBox)))
+        ('box' in msg ? msg.box === null || validBox(msg.box) :
+          Array.isArray(msg.boxes) && msg.boxes.length <= 64 && msg.boxes.every(validBox))
     case 'selection':
       return fields === 4 && (msg.target === null ||
         (validPreviewTarget(msg.target) && 'kind' in msg.target && msg.target.kind === 'range'))
@@ -99,6 +112,12 @@ function validMessage(msg: unknown, generation: string, documentId: string, size
     case 'observation':
       return fields === 5 && bounded(msg.request, 64) &&
         (validAttachment(msg.status) || (msg.type === 'observation' && msg.status === 'unavailable'))
+    case 'geometry':
+      return fields === 5 && typeof msg.request === 'string' && /^[a-f0-9-]{36}$/.test(msg.request) &&
+        Array.isArray(msg.results) && msg.results.length > 0 && msg.results.length <= geometryBatchSize &&
+        msg.results.every(validGeometry)
+    case 'mode-applied':
+      return fields === 4 && typeof msg.request === 'string' && /^[a-f0-9-]{36}$/.test(msg.request)
     default:
       return false
   }

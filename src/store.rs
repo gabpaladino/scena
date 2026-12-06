@@ -12,6 +12,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions, SqliteRow},
 };
 use std::{
+    collections::HashMap,
     ffi::OsString,
     fmt,
     fs::{DirBuilder, OpenOptions},
@@ -85,7 +86,7 @@ pub struct Review {
     pub version: i64,
     pub source_status: String,
     pub preview: String,
-    pub threads: Vec<Thread>,
+    pub threads: Vec<SnapshotThread>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -199,6 +200,10 @@ fn valid_revision(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
+fn valid_body(value: &str) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= 8192
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attempt {
@@ -213,13 +218,34 @@ impl Attempt {
         if self.attempt.trim().is_empty()
             || self.attempt.len() > 128
             || !valid_revision(&self.revision)
-            || self.body.trim().is_empty()
-            || self.body.chars().count() > 8192
+            || !valid_body(&self.body)
         {
             return Err(StoreError::Invalid);
         }
         self.target.validate()
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplyAttempt {
+    pub attempt: String,
+    pub body: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Reply {
+    pub id: String,
+    pub body: String,
+    pub created_at: String,
+}
+
+fn reply_from(row: &SqliteRow) -> Result<Reply> {
+    Ok(Reply {
+        id: row.try_get("id")?,
+        body: row.try_get("body")?,
+        created_at: row.try_get("created_at")?,
+    })
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -234,6 +260,13 @@ pub struct Thread {
     pub body: String,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SnapshotThread {
+    #[serde(flatten)]
+    thread: Thread,
+    replies: Vec<Reply>,
 }
 
 fn thread_from(row: &SqliteRow) -> Result<Thread> {
@@ -278,7 +311,15 @@ CREATE TABLE IF NOT EXISTS threads (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     PRIMARY KEY (review, thread), UNIQUE(review, attempt)
-);";
+);
+CREATE TABLE IF NOT EXISTS replies (
+    sequence INTEGER PRIMARY KEY, review TEXT NOT NULL, thread TEXT NOT NULL,
+    id TEXT NOT NULL UNIQUE, attempt TEXT NOT NULL, body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    FOREIGN KEY (review, thread) REFERENCES threads(review, thread),
+    UNIQUE(review, thread, attempt)
+);
+CREATE INDEX IF NOT EXISTS replies_in_thread_order ON replies(review, thread, sequence);";
 
 impl Store {
     pub(super) async fn open_directory(directory: &Path) -> anyhow::Result<Self> {
@@ -448,6 +489,53 @@ impl Store {
         Ok(thread)
     }
 
+    pub async fn reply(
+        &self,
+        review: &str,
+        id: &str,
+        input: ReplyAttempt,
+    ) -> Result<(Reply, bool)> {
+        let attempt = Uuid::parse_str(&input.attempt)
+            .map_err(|_| StoreError::Invalid)?
+            .to_string();
+        if !valid_body(&input.body) {
+            return Err(StoreError::Invalid);
+        }
+        let mut tx = self.0.begin().await?;
+        let inserted = sqlx::query(
+            "INSERT INTO replies(review,thread,id,attempt,body)
+            SELECT review,thread,?,?,? FROM threads WHERE review=? AND thread=?
+            ON CONFLICT(review,thread,attempt) DO NOTHING RETURNING id,body,created_at",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(&attempt)
+        .bind(&input.body)
+        .bind(review)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (reply, added) = if let Some(row) = inserted {
+            bump_version(&mut tx, review).await?;
+            (reply_from(&row)?, true)
+        } else {
+            let row = sqlx::query(
+                "SELECT id,body,created_at FROM replies WHERE review=? AND thread=? AND attempt=?",
+            )
+            .bind(review)
+            .bind(id)
+            .bind(attempt)
+            .fetch_one(&mut *tx)
+            .await?;
+            let previous = reply_from(&row)?;
+            if previous.body != input.body {
+                return Err(StoreError::Conflict);
+            }
+            (previous, false)
+        };
+        tx.commit().await?;
+        Ok((reply, added))
+    }
+
     pub async fn attach(&self, review: &str, id: &str, input: Attachment) -> Result<Thread> {
         input.target.validate()?;
         if !valid_revision(&input.revision) {
@@ -511,19 +599,29 @@ impl Store {
     }
 
     pub async fn lookup(&self, review: &str, id: &str) -> Result<Value> {
+        let mut tx = self.0.begin().await?;
         let row = sqlx::query(
             "SELECT t.*,r.path,r.source_status,r.version AS review_version,r.revision AS current_revision
             FROM threads t JOIN registrations r USING (review) WHERE t.review=? AND thread=?",
         )
         .bind(review)
         .bind(id)
-        .fetch_one(&self.0)
+        .fetch_one(&mut *tx)
         .await?;
         let thread = thread_from(&row)?;
+        let rows = sqlx::query(
+            "SELECT id,body,created_at FROM replies WHERE review=? AND thread=? ORDER BY sequence",
+        )
+        .bind(review)
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let replies = rows.iter().map(reply_from).collect::<Result<Vec<_>>>()?;
+        tx.commit().await?;
         let path: Vec<u8> = row.try_get("path")?;
         Ok(json!({
             "schema_version":1,"review":review,"thread":id,"lifecycle":thread.lifecycle,
-            "quoted_content":{"body":thread.body},"original_target":thread.original_target,
+            "quoted_content":{"body":thread.body,"replies":replies},"original_target":thread.original_target,
             "original_revision":thread.original_revision,"attachment_revision":thread.current_revision,
             "current_target":thread.current_target,"review_version":row.try_get::<i64,_>("review_version")?,
             "revision":thread.revision,"created_at":thread.created_at,"updated_at":thread.updated_at,
@@ -553,8 +651,31 @@ async fn snapshot_in(conn: &mut SqliteConnection, id: &str) -> Result<Review> {
     let revision: String = row.try_get("revision")?;
     let rows = sqlx::query("SELECT * FROM threads WHERE review=? ORDER BY rowid")
         .bind(id)
-        .fetch_all(conn)
+        .fetch_all(&mut *conn)
         .await?;
+    let reply_rows = sqlx::query(
+        "SELECT thread,id,body,created_at FROM replies WHERE review=? ORDER BY thread,sequence",
+    )
+    .bind(id)
+    .fetch_all(conn)
+    .await?;
+    let mut replies = HashMap::<String, Vec<Reply>>::new();
+    for row in &reply_rows {
+        replies
+            .entry(row.try_get("thread")?)
+            .or_default()
+            .push(reply_from(row)?);
+    }
+    let threads = rows
+        .iter()
+        .map(|row| {
+            let thread = thread_from(row)?;
+            Ok(SnapshotThread {
+                replies: replies.remove(&thread.thread).unwrap_or_default(),
+                thread,
+            })
+        })
+        .collect::<Result<_>>()?;
     Ok(Review {
         preview: format!("/preview/{artifact}/{revision}"),
         artifact,
@@ -562,7 +683,7 @@ async fn snapshot_in(conn: &mut SqliteConnection, id: &str) -> Result<Review> {
         revision,
         source_status: row.try_get("source_status")?,
         version: row.try_get("version")?,
-        threads: rows.iter().map(thread_from).collect::<Result<_>>()?,
+        threads,
     })
 }
 

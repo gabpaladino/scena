@@ -2,80 +2,173 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
 
-@custom-variant narrow (@media (max-width: 48rem));
+@custom-variant phone {
+  @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) {
+    @slot;
+  }
+}
+@custom-variant touch (@media (any-pointer: coarse));
 
 @theme inline {
-  --color-frame: var(--linen-frame);
-  --color-panel: var(--linen-panel);
-  --color-canvas: var(--linen-canvas);
-  --color-border: var(--linen-border);
-  --color-ink: var(--linen-text);
-  --color-muted: var(--linen-muted);
-  --color-action: var(--linen-action);
-  --color-action-bg: var(--linen-action-bg);
-  --color-on-action: var(--linen-on-action);
-  --color-selection: var(--linen-selection);
-  --color-success: var(--linen-success);
-  --color-warning: var(--linen-warning);
-  --shadow-lift: var(--linen-lift);
+  --color-frame: var(--neutral-frame);
+  --color-panel: var(--neutral-panel);
+  --color-field: var(--neutral-field);
+  --color-border: var(--neutral-border);
+  --color-ink: var(--neutral-text);
+  --color-muted: var(--neutral-muted);
+  --color-action: var(--neutral-action);
+  --color-active: var(--neutral-active);
+  --color-on-action: var(--neutral-on-action);
+  --color-avatar: var(--neutral-avatar);
+  --color-avatar-alt: var(--neutral-avatar-alt);
+  --shadow-lift: var(--neutral-lift);
 }
 
 @layer base {
   :root {
     color-scheme: light dark;
     font: 1rem/1.4 system-ui, sans-serif;
-    --linen-frame: #eeece4;
-    --linen-panel: #faf8f1;
-    --linen-canvas: #fff;
-    --linen-border: #d3cdbf;
-    --linen-text: #292b24;
-    --linen-muted: #555849;
-    --linen-action: #2c624a;
-    --linen-action-bg: #e1eee5;
-    --linen-on-action: #fff;
-    --linen-selection: #648c65;
-    --linen-success: #296044;
-    --linen-warning: #855023;
-    --linen-lift: 0 4px 16px #302b2020;
+    --neutral-frame: #ededed;
+    --neutral-panel: #fafafa;
+    --neutral-field: #f1f1f1;
+    --neutral-border: #d2d2d2;
+    --neutral-text: #171717;
+    --neutral-muted: #505050;
+    --neutral-action: #242424;
+    --neutral-active: #e5e5e5;
+    --neutral-on-action: #fff;
+    --neutral-avatar: #dedede;
+    --neutral-avatar-alt: #e9e9e9;
+    --neutral-lift: 0 10px 32px #0003;
+    --selection-inner: #111;
+    --selection-outer: #fcfcfc;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --linen-frame: #20231e;
-      --linen-panel: #2b3128;
-      --linen-canvas: #171d17;
-      --linen-border: #535c4c;
-      --linen-text: #f4f5ed;
-      --linen-muted: #c2cbbd;
-      --linen-action: #b6d8ac;
-      --linen-action-bg: #3b523b;
-      --linen-on-action: #162819;
-      --linen-selection: #92c28d;
-      --linen-success: #b3d6ad;
-      --linen-warning: #f0c38b;
-      --linen-lift: 0 4px 16px #10150d64;
+      --neutral-frame: #1a1a1a;
+      --neutral-panel: #242424;
+      --neutral-field: #2c2c2c;
+      --neutral-border: #545454;
+      --neutral-text: #f2f2f2;
+      --neutral-muted: #c2c2c2;
+      --neutral-action: #ebebeb;
+      --neutral-active: #3c3c3c;
+      --neutral-on-action: #181818;
+      --neutral-avatar: #444;
+      --neutral-avatar-alt: #383838;
+      --neutral-lift: 0 12px 40px #0009;
+      --selection-inner: #fcfcfc;
+      --selection-outer: #111;
     }
   }
 
   * { box-sizing: border-box; }
-  body { margin: 0; color: var(--linen-text); background: var(--linen-frame); }
-  button { font: inherit; }
-  :focus-visible { outline: 2px solid var(--linen-action); outline-offset: 2px; }
+  body { margin: 0; color: var(--neutral-text); background: var(--neutral-frame); overflow: hidden; }
+  button, input, textarea { font: inherit; }
+  ::selection { background: var(--neutral-action); color: var(--neutral-on-action); }
+  :focus-visible { outline: 2px solid var(--neutral-action); outline-offset: -2px; }
 }
 
-@utility review-layout {
-  --shell-height: 100dvh;
-  height: var(--shell-height);
-  display: grid;
-  grid-template: "canvas" minmax(96px, 1fr) "footer" auto / minmax(0, 1fr);
-  gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+@layer components {
+  .review-shell {
+    position: fixed;
+    inset: var(--shell-offset, 0px) 0 auto;
+    height: var(--shell-height, 100dvh);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: max(4px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
 
-  &[data-open] {
-    grid-template: "canvas threads" minmax(96px, 1fr) "footer threads" auto / minmax(0, 1fr) auto;
-    @variant narrow {
-      grid-template: "canvas" minmax(96px, 1fr) "threads" auto "footer" auto / minmax(0, 1fr);
+  .review-dock {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .review-dock[data-expanded="true"] { bottom: 8px; }
+  .review-dock[data-drawer="true"] {
+    inset: auto 20px 12px;
+    align-items: flex-end;
+    max-height: calc(100% - 20px);
+  }
+
+  .inbox-drawer {
+    width: min(392px, 100%);
+    max-height: min(590px, calc(var(--shell-height, 100dvh) - 116px));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
+    animation: drawer-enter 150ms cubic-bezier(.2,.8,.25,1) both;
+  }
+
+  @keyframes drawer-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .review-toolbar [data-tip] { position: relative; }
+  .review-toolbar [data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    inset: auto auto calc(100% + 4px) 50%;
+    z-index: 1;
+    width: max-content;
+    max-width: 9rem;
+    border: 1px solid var(--neutral-border);
+    border-radius: 4px;
+    padding: 4px 6px;
+    background: var(--neutral-panel);
+    color: var(--neutral-text);
+    font: .75rem/1.25 system-ui, sans-serif;
+    text-align: center;
+    translate: -50% 2px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 110ms ease, translate 110ms ease;
+  }
+  .review-toolbar [data-tip]:focus-visible::after { opacity: 1; translate: -50% 0; }
+  @media (pointer: fine) and (hover: hover) {
+    .review-toolbar [data-tip]:hover::after { opacity: 1; translate: -50% 0; }
+  }
+
+  @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) {
+    .review-shell {
+      padding-right: max(5px, env(safe-area-inset-right));
+      padding-left: max(5px, env(safe-area-inset-left));
     }
+    .review-dock[data-drawer="true"] { inset: auto 5px 6px; align-items: center; gap: 6px; }
+    .inbox-drawer { width: 100%; max-height: 58dvh; }
+    .inbox-drawer[data-size="expanded"],
+    [data-keyboard="true"] .inbox-drawer { max-height: calc(var(--shell-height, 100dvh) - 66px); }
+    [data-keyboard="true"] .inbox-drawer {
+      --inbox-content-min: 3.75rem;
+      --inbox-scroll-chain: auto;
+    }
+    [data-keyboard="true"] .review-dock[data-drawer="true"] { max-height: calc(100% - 8px); }
+    [data-keyboard="true"] .review-toolbar [data-tip]::after,
+    .review-dock:has(.inbox-drawer[data-size="expanded"]) .review-toolbar [data-tip]::after {
+      inset: calc(100% + 4px) auto auto 50%;
+    }
+  }
+
+  @media (max-height: 360px) {
+    .inbox-drawer {
+      --inbox-content-min: 3.75rem;
+      --inbox-scroll-chain: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inbox-drawer { animation: none; }
+    .review-toolbar [data-tip]::after { transition: none; translate: -50% 0; }
   }
 }

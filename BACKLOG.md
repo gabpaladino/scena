@@ -6,8 +6,8 @@ The [architecture tour comments](#architecture-tour-comments) informed the
 [approved design](DESIGN.md). Use the [runnable prototype](docs/design/neutral-inbox/readme.md)
 as a reference for the implementation.
 
-- [ ] Implement the Neutral shell, collapsible toolbar, and Inspect toggle with direct selection.
-- [ ] Implement the Inbox, on-artifact pins, and persistent reply composer.
+- [x] Implement the Neutral shell, collapsible toolbar, and Inspect toggle with direct selection.
+- [x] Implement the Inbox, on-artifact pins, and persistent reply composer.
 - [ ] Verify both artifact themes, narrow touch layouts, and keyboard focus in the actual review.
 - [ ] Ask for the reviewer's name once and remember it for later reviews in the same browser.
 

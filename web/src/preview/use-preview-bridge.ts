@@ -1,55 +1,97 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Snapshot } from '../review/use-review'
-import { observationQuery, previewMessage } from './preview-protocol'
-import type { AttachmentStatus, Box, PreviewCommand, RefineDirection, Target } from './preview-protocol'
+import { geometryBatchSize, observationQuery, previewMessage } from './preview-protocol'
+import type { AttachmentStatus, Box, GeometryTarget, PreviewCommand, Target, TargetGeometry } from './preview-protocol'
 
 export type PreviewMode = 'browse' | 'element' | 'text'
 type Phase = { state: 'loading' | 'ready' | 'timeout' } | { state: 'blocked', resource: string }
-type Session = { phase: Phase, document: string | null, revealRequest: string }
+type Session = {
+  phase: Phase, document: string | null, revealRequest: string,
+  modeRequest?: { request: string, focus: boolean },
+}
 type Highlight = { boxes: Box[], hint: string }
 type Observation = { request: string, revision: string, status: AttachmentStatus | 'unavailable' }
+export type MeasurementTarget = GeometryTarget & { thread: string }
+type Measurement = {
+  key: string
+  remaining: MeasurementTarget[]
+  results: Map<string, TargetGeometry>
+  batch: MeasurementTarget[]
+  request: string
+}
+type Geometry = { key: string, results: ReadonlyMap<string, TargetGeometry> }
 
 const initialPhase: Phase = { state: 'loading' }
-const targetStates: Record<AttachmentStatus, string> = {
+const noGeometry = new Map<string, TargetGeometry>()
+export const targetStates: Record<AttachmentStatus, string> = {
   attached: 'Attached',
   hidden: 'Target hidden',
-  ambiguous: 'Needs review',
+  ambiguous: 'Location unconfirmed',
   removed: 'Target removed',
 }
 
 type PreviewEvents = {
-  onPick: (target: Target, revision: string) => void
   onReset: () => void
   onBrowse: () => void
   onObservation: (observation: Observation) => void
 }
 
-export function usePreviewBridge(revision: string | undefined, events: PreviewEvents) {
+export function usePreviewBridge(revision: string | undefined, targets: MeasurementTarget[], events: PreviewEvents) {
   const [reload, setReload] = useState(0)
   const [closed, setClosed] = useState(false)
   const [mode, setMode] = useState<PreviewMode>('browse')
+  const [modeTransition, setModeTransition] = useState({ pending: false, focus: false })
   const [phase, setPhase] = useState<Phase>(initialPhase)
+  const [sessionId, setSessionId] = useState<string>()
   const [selection, setSelection] = useState<Target | null>(null)
   const [highlight, setHighlight] = useState<Highlight | null>(null)
   const [attachment, setAttachment] = useState('')
+  const [geometry, setGeometry] = useState<Geometry>()
   const frame = useRef<HTMLIFrameElement>(null)
   const session = useRef<Session>({ document: null, phase: initialPhase, revealRequest: '' })
   const lifetime = useRef<MessagePort | null>(null)
   const observations = useRef(new Map<string, number>())
   const timer = useRef<number | undefined>(undefined)
+  const modeTimer = useRef<number | undefined>(undefined)
+  const measureTimer = useRef<number | undefined>(undefined)
+  const batchTimeout = useRef<number | undefined>(undefined)
+  const measureAgain = useRef(false)
+  const measurement = useRef<Measurement | null>(null)
   const generation = revision + '-' + reload
+  const geometryKey = JSON.stringify([generation, sessionId, targets])
 
   function send(message: PreviewCommand) {
     frame.current?.contentWindow?.postMessage(
       JSON.stringify({ generation, document: session.current.document, ...message }), '*')
   }
 
-  function changeMode(next: PreviewMode) {
-    setSelection(null)
-    if (next !== 'browse') frame.current?.focus()
-    setMode(next)
-    send({ type: 'mode', inspect: next !== 'browse', text: next === 'text' })
+  function applyMode(next: PreviewMode, focus: boolean) {
+    const active = session.current
+    if (!active.document || active.phase.state !== 'ready') return
+    const request = crypto.randomUUID()
+    active.modeRequest = { request, focus: focus && next !== 'browse' }
+    setModeTransition({ pending: true, focus: false })
+    clearTimeout(modeTimer.current)
+    modeTimer.current = window.setTimeout(() => {
+      if (session.current !== active || active.modeRequest?.request !== request) return
+      active.modeRequest = undefined
+      showPhase({ state: 'timeout' })
+    }, 5000)
+    send({ type: 'mode', inspect: next !== 'browse', text: next === 'text', request })
   }
+
+  function changeMode(next: PreviewMode, focusPreview = true) {
+    session.current.revealRequest = ''
+    setSelection(null)
+    setHighlight(null)
+    setAttachment('')
+    setMode(next)
+    applyMode(next, focusPreview)
+  }
+
+  useLayoutEffect(() => {
+    if (modeTransition.focus) frame.current?.focus()
+  }, [modeTransition])
 
   function observe(data: unknown, review: Snapshot | undefined) {
     if (!review || session.current.phase.state !== 'ready') return
@@ -73,16 +115,77 @@ export function usePreviewBridge(revision: string | undefined, events: PreviewEv
   function arm() {
     clearTimeout(timer.current)
     setHighlight(null)
+    setSessionId(undefined)
     showPhase(initialPhase)
     timer.current = window.setTimeout(() => showPhase({ state: 'timeout' }), 5000)
   }
 
+  function cancelMeasurement() {
+    clearTimeout(measureTimer.current)
+    clearTimeout(batchTimeout.current)
+    measureTimer.current = undefined
+    measureAgain.current = false
+    measurement.current = null
+  }
+
   function resetEvidence() {
     observations.current.clear()
+    cancelMeasurement()
+    clearTimeout(modeTimer.current)
+    session.current.modeRequest = undefined
+    setModeTransition({ pending: false, focus: false })
     setAttachment('')
     setSelection(null)
     events.onReset()
   }
+
+  function sendBatch(active: Measurement) {
+    clearTimeout(batchTimeout.current)
+    if (!active.remaining.length) {
+      setGeometry({ key: active.key, results: active.results })
+      measurement.current = null
+      if (measureAgain.current) {
+        measureAgain.current = false
+        scheduleMeasurement(90)
+      }
+      return
+    }
+
+    active.request = crypto.randomUUID()
+    const batch = active.remaining.slice(0, geometryBatchSize)
+    // Reserve room for the bridge envelope and split long, escaped quotes.
+    const entries = () => batch.map(({ target, sameRevision }) => ({ target, sameRevision }))
+    while (batch.length > 1 && JSON.stringify(entries()).length > 30_000) batch.pop()
+    active.batch = batch
+    active.remaining = active.remaining.slice(batch.length)
+    send({ type: 'measure', targets: entries(), request: active.request })
+    batchTimeout.current = window.setTimeout(() => {
+      if (measurement.current === active) sendBatch(active)
+    }, 2000)
+  }
+
+  function scheduleMeasurement(delay: number) {
+    if (measurement.current) {
+      measureAgain.current = true
+      return
+    }
+    if (!targets.length || measureTimer.current !== undefined) return
+    measureTimer.current = window.setTimeout(() => {
+      measureTimer.current = undefined
+      if (!session.current.document || session.current.phase.state !== 'ready') return
+      const active: Measurement = { key: geometryKey, remaining: targets, results: new Map(), batch: [], request: '' }
+      measurement.current = active
+      sendBatch(active)
+    }, delay)
+  }
+
+  const beginMeasuring = useEffectEvent(() => {
+    cancelMeasurement()
+    if (!closed && phase.state === 'ready') scheduleMeasurement(0)
+  })
+  useLayoutEffect(() => {
+    beginMeasuring()
+  }, [closed, phase.state, geometryKey])
 
   function loaded() {
     if (!frame.current || closed) return
@@ -113,12 +216,16 @@ export function usePreviewBridge(revision: string | undefined, events: PreviewEv
   const resetSession = useEffectEvent(() => {
     session.current = { document: null, phase: initialPhase, revealRequest: '' }
     resetEvidence()
+    setHighlight(null)
+    setSessionId(undefined)
     if (!closed && revision) arm()
   })
   useLayoutEffect(() => {
     resetSession()
     return () => {
       clearTimeout(timer.current)
+      clearTimeout(modeTimer.current)
+      cancelMeasurement()
       session.current.document = null
       lifetime.current?.close()
     }
@@ -131,21 +238,30 @@ export function usePreviewBridge(revision: string | undefined, events: PreviewEv
 
     if (msg.type === 'blocked') {
       clearTimeout(timer.current)
-      events.onReset()
-      setSelection(null)
+      resetEvidence()
+      setHighlight(null)
       showPhase({ state: 'blocked', resource: msg.resource })
       return
     }
     if (active.phase.state === 'loading') {
       if (msg.type === 'ready') {
         clearTimeout(timer.current)
+        setSessionId(msg.document)
         showPhase({ state: 'ready' })
-        send({ type: 'mode', inspect: mode !== 'browse', text: mode === 'text' })
+        if (mode !== 'browse') applyMode(mode, false)
       }
       return
     }
 
     switch (msg.type) {
+      case 'mode-applied': {
+        const expected = active.modeRequest
+        if (!expected || expected.request !== msg.request) break
+        clearTimeout(modeTimer.current)
+        active.modeRequest = undefined
+        setModeTransition({ pending: false, focus: expected.focus })
+        break
+      }
       case 'browse':
         if (mode !== 'browse') {
           changeMode('browse')
@@ -153,16 +269,31 @@ export function usePreviewBridge(revision: string | undefined, events: PreviewEv
         }
         break
       case 'highlight': {
+        if (mode === 'browse' && !active.revealRequest) break
         const boxes = 'boxes' in msg ? msg.boxes : msg.box ? [msg.box] : []
         setHighlight(boxes.length ? { boxes, hint: msg.hint } : null)
         break
       }
       case 'selection':
-        if (mode === 'text') setSelection(msg.target)
+        if (mode !== 'browse' && !active.modeRequest) setSelection(msg.target)
         break
       case 'pick':
-        if (mode === 'element') events.onPick(msg.target, revision)
+        if (mode === 'element' && !active.modeRequest) setSelection(msg.target)
         break
+      case 'geometry-dirty':
+        scheduleMeasurement(90)
+        break
+      case 'geometry': {
+        const current = measurement.current
+        if (!current || current.key !== geometryKey || current.request !== msg.request ||
+            current.batch.length !== msg.results.length) break
+        current.batch.forEach((entry, index) => {
+          const result = msg.results[index]
+          if (result) current.results.set(entry.thread, result)
+        })
+        sendBatch(current)
+        break
+      }
       case 'observation': {
         const expires = observations.current.get(msg.request)
         observations.current.delete(msg.request)
@@ -182,16 +313,12 @@ export function usePreviewBridge(revision: string | undefined, events: PreviewEv
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
-  function reveal(target: Target) {
+  function reveal(target: Target, visibleHeight: number, sameRevision: boolean) {
     setAttachment('Target unavailable')
     session.current.revealRequest = crypto.randomUUID()
     if (phase.state === 'ready' && !closed) {
-      send({ type: 'reveal', target, request: session.current.revealRequest })
+      send({ type: 'reveal', target, request: session.current.revealRequest, visibleHeight, sameRevision })
     }
-  }
-
-  function refine(direction: RefineDirection) {
-    send({ type: 'refine', direction })
   }
 
   function reloadPreview() {
@@ -201,7 +328,8 @@ export function usePreviewBridge(revision: string | undefined, events: PreviewEv
 
   return {
     attachment, changeMode, closed, close: () => setClosed(true), frame, generation, highlight,
-    loaded, mode, observe, phase, refine, reload: reloadPreview, reveal, selection, setAttachment,
+    geometry: !closed && phase.state === 'ready' && geometry?.key === geometryKey ? geometry.results : noGeometry,
+    loaded, mode, modePending: modeTransition.pending, observe, phase, reload: reloadPreview, reveal, selection, sessionId,
   }
 }
 

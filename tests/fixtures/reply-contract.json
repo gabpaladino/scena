@@ -1,0 +1,11 @@
+{
+  "request": {
+    "attempt": "3687bc2a-3073-4c03-886e-e927bdd7446f",
+    "body": "Link the rollback checklist before the cutover step."
+  },
+  "response": {
+    "id": "0e581cc1-c1ce-46a9-9549-9471a272e84b",
+    "body": "Link the rollback checklist before the cutover step.",
+    "created_at": "2026-12-06T12:34:56.789Z"
+  }
+}

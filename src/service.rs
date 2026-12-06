@@ -1,12 +1,13 @@
 use crate::{
     owner::{Owner, lock_file},
     sources::Sources,
-    store::{Attachment, Attempt, Store},
+    store::{Attachment, Attempt, ReplyAttempt, Store},
 };
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     body::Bytes,
+    extract::rejection::JsonRejection,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
     http::{HeaderMap, StatusCode, header},
     middleware::{self, Next},
@@ -282,6 +283,33 @@ async fn attach(
     }
 }
 
+async fn reply(
+    State(app): State<App>,
+    Path((id, thread)): Path<(String, String)>,
+    headers: HeaderMap,
+    input: Result<Json<ReplyAttempt>, JsonRejection>,
+) -> Response {
+    if !can_write(&app, &id, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let input = match input {
+        Ok(Json(input)) => input,
+        Err(JsonRejection::JsonDataError(e)) => {
+            return (StatusCode::BAD_REQUEST, e.body_text()).into_response();
+        }
+        Err(e) => return e.into_response(),
+    };
+    match app.store.reply(&id, &thread, input).await {
+        Ok((reply, added)) => {
+            if added {
+                let _ = app.updates.send(id);
+            }
+            Json(reply).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
 async fn lifecycle(
     State(app): State<App>,
     Path((id, thread, action)): Path<(String, String, String)>,
@@ -447,6 +475,7 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
         .route("/api/reviews/{id}/observations/{request}", post(observed))
         .route("/api/reviews/{id}/threads", post(create))
         .route("/api/reviews/{id}/threads/{thread}/attach", post(attach))
+        .route("/api/reviews/{id}/threads/{thread}/replies", post(reply))
         .route(
             "/api/reviews/{id}/threads/{thread}/{action}",
             post(lifecycle),

@@ -533,8 +533,35 @@ fn show(p: &Profile, reference: &str) -> Output {
         .unwrap()
 }
 
-// Wait for an actual SSE message, then drop the subscription before the next save.
-fn connect_events(host: &str, review_path: &str) {
+fn review_headers(p: &Profile, source: &Path) -> String {
+    let output = p.open(source);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let handoff = url::Url::parse(stdout.lines().nth(1).unwrap())
+        .unwrap()
+        .to_file_path()
+        .unwrap();
+    assert_eq!(
+        fs::metadata(&handoff).unwrap().permissions().mode() & 0o077,
+        0
+    );
+    let html = fs::read_to_string(handoff).unwrap();
+    let capability = html
+        .split_once("location.replace(")
+        .unwrap()
+        .1
+        .split_once('#')
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(capability.len(), 64);
+    assert!(!stdout.contains(capability));
+    format!("Content-Type: application/json\r\nAuthorization: Bearer {capability}\r\n")
+}
+
+fn connect_events(host: &str, review_path: &str) -> BufReader<TcpStream> {
     let mut socket = TcpStream::connect(host).unwrap();
     socket
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -548,10 +575,16 @@ fn connect_events(host: &str, review_path: &str) {
     let mut line = String::new();
     stream.read_line(&mut line).unwrap();
     assert!(line.starts_with("HTTP/1.1 200"));
+    read_refresh(&mut stream);
+    stream
+}
+
+fn read_refresh(stream: &mut BufReader<TcpStream>) {
+    let mut line = String::new();
     loop {
         line.clear();
         assert_ne!(stream.read_line(&mut line).unwrap(), 0);
-        if line.starts_with("data:") {
+        if line.trim_end() == "data: refresh" {
             break;
         }
     }
@@ -756,35 +789,8 @@ fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
 
     assert!(first.get("authority").is_none());
     assert!(second.get("authority").is_none());
-    let auth = |source: &Path| {
-        let output = p.open(source);
-        assert!(output.status.success());
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        let handoff = url::Url::parse(stdout.lines().nth(1).unwrap())
-            .unwrap()
-            .to_file_path()
-            .unwrap();
-        assert_eq!(
-            fs::metadata(&handoff).unwrap().permissions().mode() & 0o077,
-            0
-        );
-        let html = fs::read_to_string(handoff).unwrap();
-        let capability = html
-            .split_once("location.replace(")
-            .unwrap()
-            .1
-            .split_once('#')
-            .unwrap()
-            .1
-            .split('"')
-            .next()
-            .unwrap();
-        assert_eq!(capability.len(), 64);
-        assert!(!stdout.contains(capability));
-        format!("Content-Type: application/json\r\nAuthorization: Bearer {capability}\r\n")
-    };
-    let headers = auth(&source);
-    let other_headers = auth(&p.dir.path().join("index.html"));
+    let headers = review_headers(&p, &source);
+    let other_headers = review_headers(&p, &p.dir.path().join("index.html"));
     let threads = format!("/api{path}/threads");
     let target = json!({"anchor":"cutover","label":"2. Cut over","quote":"2. Cut over","before":"","after":"","truncated":false});
     let submission = json!({"attempt": uuid::Uuid::new_v4().to_string(), "revision":first["revision"], "body":"Explain the rollback.", "target":target});
@@ -962,6 +968,209 @@ fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
         "Sec-Fetch-Dest: iframe\r\nSec-Fetch-Site: same-origin\r\n",
     );
     assert!(preview.contains("<!-- after restart -->"));
+}
+
+#[tokio::test]
+async fn replies_migrate_append_across_tabs_and_survive_restart() {
+    use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+    use std::sync::Barrier;
+
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, path) = url(p.open(&source));
+    let headers = review_headers(&p, &source);
+    let post = |host: &str, route: &str, headers: &str, input: &Value, status: u16| {
+        let (head, body) = request_body(host, "POST", route, host, headers, &input.to_string());
+        assert!(
+            head.starts_with(&format!("HTTP/1.1 {status} ")),
+            "{head}\n{body}"
+        );
+        body
+    };
+    let target = json!({"anchor":"cutover","label":"2. Cut over","quote":"2. Cut over",
+        "before":"","after":"","truncated":false});
+    let create = |host: &str, path: &str, headers: &str| {
+        let input = json!({"attempt":uuid::Uuid::new_v4().to_string(),
+            "revision":snapshot(host, path)["revision"], "body":"Explain the rollback.", "target":target});
+        let body = post(host, &format!("/api{path}/threads"), headers, &input, 200);
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let comment = create(&host, &path, &headers);
+    let thread = comment["thread"].as_str().unwrap();
+    let route = format!("/api{path}/threads/{thread}");
+    let reference = format!("{}/{thread}", path.strip_prefix("/reviews/").unwrap());
+    let mut replacement = target.clone();
+    replacement["label"] = json!("Cutover checklist");
+    let attachment = json!({"revision":comment["revision"], "target":replacement});
+    post(
+        &host,
+        &format!("{route}/attach"),
+        &headers,
+        &attachment,
+        200,
+    );
+    post(
+        &host,
+        &format!("{route}/resolve"),
+        &headers,
+        &json!({}),
+        200,
+    );
+    let old_snapshot = snapshot(&host, &path);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+
+    // The same registrations and threads, in the schema before replies existed.
+    let db = p.dir.path().join("private/reviews.sqlite3");
+    let mut conn = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(db))
+        .await
+        .unwrap();
+    sqlx::query("DROP TABLE replies")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+
+    let (host, restored_path) = url(p.open(&source));
+    assert_eq!(restored_path, path);
+    let headers = review_headers(&p, &source);
+    let restored = snapshot(&host, &path);
+    assert_eq!(restored["threads"], old_snapshot["threads"]);
+    assert_eq!(restored["threads"][0]["replies"], json!([]));
+    assert_eq!(restored["version"], old_snapshot["version"]);
+    let lookup = show(&p, &reference);
+    assert!(lookup.status.success());
+    let lookup: Value = serde_json::from_slice(&lookup.stdout).unwrap();
+    assert_eq!(
+        lookup["quoted_content"],
+        json!({"body":comment["body"], "replies":[]})
+    );
+    assert_eq!(lookup["lifecycle"], "resolved");
+    assert_eq!(lookup["current_target"], replacement);
+
+    let sibling = create(&host, &path, &headers);
+    let other_source = source.with_file_name("other.html");
+    fs::copy(&source, &other_source).unwrap();
+    let (_, other) = url(p.open(&other_source));
+    let other_headers = review_headers(&p, &other_source);
+    let other_comment = create(&host, &other, &other_headers);
+
+    let edited = format!(
+        "{}<!-- new revision -->",
+        include_str!("fixtures/proposal.html")
+    );
+    replace(&source, edited);
+    let before = wait_snapshot(&host, &path, |s| s["revision"] != comment["revision"]);
+    let version = before["version"].as_i64().unwrap();
+    let route = format!("{route}/replies");
+    let contract: Value =
+        serde_json::from_str(include_str!("fixtures/reply-contract.json")).unwrap();
+    let request = &contract["request"];
+    let without_auth = "Content-Type: application/json\r\n";
+    post(&host, &route, without_auth, request, 401);
+    post(&host, &route, &other_headers, request, 401);
+    post(
+        &host,
+        &format!("/api{other}/threads/{thread}/replies"),
+        &other_headers,
+        request,
+        404,
+    );
+    for invalid in [
+        json!({"attempt":request["attempt"],"body":" \n\u{2003}"}),
+        json!({"attempt":request["attempt"],"body":"🦀".repeat(8193)}),
+        json!({"attempt":"not a UUID","body":request["body"]}),
+        json!({"attempt":request["attempt"],"body":42}),
+    ] {
+        post(&host, &route, &headers, &invalid, 400);
+    }
+    assert_eq!(snapshot(&host, &path)["version"], version);
+
+    let mut events = connect_events(&host, &path);
+    let submit = |input: &Value| -> Value {
+        serde_json::from_str(&post(&host, &route, &headers, input, 200)).unwrap()
+    };
+    let barrier = Barrier::new(2);
+    let accepted = thread::scope(|scope| {
+        let send = || {
+            barrier.wait();
+            submit(request)
+        };
+        let concurrent = scope.spawn(send);
+        let accepted = send();
+        assert_eq!(concurrent.join().unwrap(), accepted);
+        accepted
+    });
+    let mut shape = accepted.clone();
+    assert!(uuid::Uuid::parse_str(shape["id"].as_str().unwrap()).is_ok());
+    let timestamp = shape["created_at"].as_str().unwrap();
+    assert!(timestamp.ends_with('Z') && timestamp.contains('T') && timestamp.len() == 24);
+    shape["id"] = contract["response"]["id"].clone();
+    shape["created_at"] = contract["response"]["created_at"].clone();
+    assert_eq!(shape, contract["response"]);
+    read_refresh(&mut events);
+    let refreshed = snapshot(&host, &path);
+    assert_eq!(refreshed["version"], version + 1);
+    assert_eq!(refreshed["threads"][0]["replies"], json!([accepted]));
+
+    let mut changed = request.clone();
+    changed["body"] = json!("Different content");
+    post(&host, &route, &headers, &changed, 422);
+    assert_eq!(submit(request), accepted);
+    assert_eq!(snapshot(&host, &path)["version"], version + 1);
+    let mut replies = vec![accepted.clone()];
+    let large_body = "🦀".repeat(8192);
+    for _ in 0..4 {
+        let reply = submit(&json!({"attempt":uuid::Uuid::new_v4().to_string(), "body":large_body}));
+        assert_eq!(reply["body"], large_body);
+        replies.push(reply);
+    }
+    read_refresh(&mut events);
+    drop(events);
+    assert_eq!(snapshot(&host, &path)["version"], version + 5);
+
+    let append_to = |path: &str, row: &Value, headers: &str| -> Value {
+        let thread = row["thread"].as_str().unwrap();
+        let route = format!("/api{path}/threads/{thread}/replies");
+        serde_json::from_str(&post(&host, &route, headers, request, 200)).unwrap()
+    };
+    let sibling_reply = append_to(&path, &sibling, &headers);
+    assert_ne!(sibling_reply["id"], accepted["id"]);
+    let other_reply = append_to(&other, &other_comment, &other_headers);
+    assert_ne!(other_reply["id"], accepted["id"]);
+    assert_eq!(
+        snapshot(&host, &other)["threads"][0]["replies"],
+        json!([other_reply])
+    );
+    let final_snapshot = snapshot(&host, &path);
+    assert_eq!(final_snapshot["version"], version + 6);
+    let mut expected = before["threads"].clone();
+    expected[0]["replies"] = json!(replies);
+    expected[1]["replies"] = json!([sibling_reply]);
+    assert_eq!(final_snapshot["threads"], expected);
+    assert!(p.cmd().arg("stop").status().unwrap().success());
+
+    let (host, restored_path) = url(p.open(&source));
+    assert_eq!(restored_path, path);
+    let headers = review_headers(&p, &source);
+    let replay = post(&host, &route, &headers, request, 200);
+    assert_eq!(serde_json::from_str::<Value>(&replay).unwrap(), accepted);
+    let restarted = snapshot(&host, &path);
+    assert_eq!(restarted["threads"], expected);
+    assert_eq!(restarted["version"], final_snapshot["version"]);
+    let lookup = show(&p, &reference);
+    assert!(
+        lookup.status.success(),
+        "{}",
+        String::from_utf8_lossy(&lookup.stderr)
+    );
+    assert!(lookup.stdout.len() > 128 * 1024);
+    let lookup: Value = serde_json::from_slice(&lookup.stdout).unwrap();
+    assert_eq!(lookup["schema_version"], 1);
+    assert_eq!(lookup["review_version"], restarted["version"]);
+    assert_eq!(lookup["quoted_content"]["body"], comment["body"]);
+    assert_eq!(lookup["quoted_content"]["replies"], expected[0]["replies"]);
+    assert_eq!(lookup["attachment_revision"], comment["revision"]);
+    assert_eq!(lookup["current_revision"], restarted["revision"]);
 }
 
 #[test]

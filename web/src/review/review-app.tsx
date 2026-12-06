@@ -1,178 +1,412 @@
-import { Collapsible } from '@base-ui/react/collapsible'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArtifactPreview } from '../preview/artifact-preview'
-import type { Target } from '../preview/preview-protocol'
+import type { PreviewSpace } from '../preview/artifact-preview'
 import { usePreviewBridge } from '../preview/use-preview-bridge'
-import { CommentComposer, pickPrompt, useCommentComposer } from '../threads/comment-composer'
+import { isRecord } from '../preview/preview-protocol'
+import { pickPrompt, useCommentComposer } from '../threads/comment-composer'
 import type { Pick } from '../threads/comment-composer'
+import { useReplyComposer } from '../threads/reply-composer'
 import { ThreadPanel } from '../threads/thread-panel'
-import { ReviewToolbar } from './review-toolbar'
+import type { DrawerSize, Filter } from '../threads/thread-panel'
+import { ReviewButton } from '../ui/review-controls'
+import { ReviewToolbar, statusText } from './review-toolbar'
 import { canWrite, useReview, writeReview } from './use-review'
 import type { Thread } from './use-review'
 
+type View = { page: 'closed' | 'list' | 'compose' } |
+  { page: 'conversation' | 'reveal' | 'replace' | 'pick-replacement', thread: string }
+type Undo = { thread: string, previous: Filter, current: Filter, updatedAt: string }
+const emptySpace: PreviewSpace = { width: 0, height: 0, covers: [] }
+
 export function ReviewApp() {
-  const { review, connection, refresh, reportUnavailable } = useReview(observe)
+  const { review, connection, refresh, reportUnavailable } = useReview(data => preview.observe(data, review))
+  const [view, setView] = useState<View>({ page: 'closed' })
+  const [expanded, setExpanded] = useState(false)
+  const [size, setSize] = useState<DrawerSize>('medium')
+  const [filter, setFilter] = useState<Filter>('open')
+  const [query, setQuery] = useState('')
   const [pick, setPick] = useState<Pick | null>(null)
-  const [replacing, setReplacing] = useState('')
-  const [panel, setPanel] = useState(false)
+  const [replacement, setReplacement] = useState<Pick | null>(null)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
-  const [selected, setSelected] = useState('')
+  const [manualReference, setManualReference] = useState('')
+  const [undo, setUndo] = useState<Undo>()
+  const [space, setSpace] = useState<PreviewSpace>(emptySpace)
+  const mutation = useRef(false)
   const shell = useRef<HTMLElement>(null)
-  const browse = useRef<HTMLButtonElement>(null)
-  const toolbarThreads = useRef<HTMLButtonElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const inspectButton = useRef<HTMLButtonElement>(null)
+  const expandButton = useRef<HTMLButtonElement>(null)
+  const threadsButton = useRef<HTMLButtonElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const returnButton = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const listScroll = useRef(0)
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const focusRow = useRef('')
+  const priorView = useRef(view)
   const revision = review?.revision
+  const selected = 'thread' in view ? view.thread : undefined
+  const thread = review?.threads.find(thread => thread.thread === selected)
+  const numbered = useMemo(() => review?.threads.map((thread, index) => ({ thread, number: index + 1 })) ?? [],
+    [review?.threads])
+  const geometryTargets = useMemo(() => numbered
+    .filter(({ thread }) => thread.lifecycle === 'open' || thread.thread === selected)
+    .map(({ thread }) => ({ thread: thread.thread, target: thread.current_target,
+      sameRevision: thread.current_revision === revision })), [numbered, selected, revision])
   const validPick = pick?.revision === revision ? pick : null
+  const validReplacement = replacement?.revision === revision ? replacement : null
   const composer = useCommentComposer({
-    pick: validPick, pending, setPending, clearPick: () => setPick(null), setNotice, refresh, reportUnavailable,
+    pick: validPick,
+    clearPick: () => setPick(null),
+    onPosted: id => {
+      setNotice('Comment posted.')
+      setView(previous => previous.page === 'compose'
+        ? id ? { page: 'conversation', thread: id } : { page: 'list' }
+        : previous)
+    },
+    refresh, reportUnavailable,
   })
-  const canPick = !pending && !composer.attempt
-  const preview = usePreviewBridge(revision, {
-    onPick: pickTarget,
-    onReset: () => setPick(null),
-    onBrowse: () => browse.current?.focus(),
+  const replies = useReplyComposer(refresh, reportUnavailable)
+  const preview = usePreviewBridge(revision, geometryTargets, {
+    onReset: () => { setPick(null); setReplacement(null) },
+    onBrowse: finishInspect,
     onObservation: ({ request, revision, status }) => {
-      void writeReview('/observations/' + request, { revision, status }).catch(() => {})
+      if (canWrite) void writeReview('/observations/' + request, { revision, status }).catch(() => {})
     },
   })
   const ready = !preview.closed && preview.phase.state === 'ready'
-  const canReplace = canWrite && canPick && ready
-  const canConfirm = !!validPick && !pending && ready
+  const drawer = view.page === 'list' || view.page === 'compose' ||
+    !!thread && (view.page === 'conversation' || view.page === 'replace')
+  const inspecting = preview.mode !== 'browse'
+  const canPick = canWrite && ready && !pending && !composer.pending && !composer.attempt
+  const draftAvailable = !!(composer.body || composer.attempt || validPick)
+  const undoThread = review?.threads.find(thread => thread.thread === undo?.thread)
+  const canUndo = undo && undoThread?.lifecycle === undo.current && undoThread.updated_at === undo.updatedAt
+  const status = statusText(preview, connection, review?.source_status)
 
   useLayoutEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return
     function fitViewport() {
-      // The software keyboard can shrink the visible area without resizing
-      // the layout viewport. Leave pinch zoom under the browser's control.
-      if (viewport?.scale === 1 && viewport.height < window.innerHeight) {
-        shell.current?.style.setProperty('--shell-height', viewport.height + 'px')
+      if (!shell.current || !viewport) return
+      // Safari can pan and resize the visual viewport for its keyboard.
+      // Keep pinch zoom under browser control.
+      const keyboard = viewport.scale === 1 && viewport.height < window.innerHeight - 40
+      shell.current.dataset.keyboard = String(keyboard)
+      if (keyboard) {
+        shell.current.style.setProperty('--shell-height', viewport.height + 'px')
+        shell.current.style.setProperty('--shell-offset', viewport.offsetTop + 'px')
       } else {
-        shell.current?.style.removeProperty('--shell-height')
+        shell.current.style.removeProperty('--shell-height')
+        shell.current.style.removeProperty('--shell-offset')
       }
     }
     fitViewport()
     viewport.addEventListener('resize', fitViewport)
-    return () => viewport.removeEventListener('resize', fitViewport)
+    viewport.addEventListener('scroll', fitViewport)
+    window.addEventListener('resize', fitViewport)
+    return () => {
+      viewport.removeEventListener('resize', fitViewport)
+      viewport.removeEventListener('scroll', fitViewport)
+      window.removeEventListener('resize', fitViewport)
+    }
   }, [])
 
-  function observe(data: unknown) {
-    preview.observe(data, review)
-  }
+  useLayoutEffect(() => {
+    const surface = stage.current
+    if (!surface) return
+    const occluders = Array.from(surface.querySelectorAll('[data-review-occluder]'))
+    function measure() {
+      if (!surface) return
+      const { left, top, width, height } = surface.getBoundingClientRect()
+      const covers = occluders.map(element => element.getBoundingClientRect())
+        .filter(box => box.width > 0 && box.height > 0)
+        .map(({ x, y, width, height }): PreviewSpace['covers'][number] => [x - left, y - top, width, height])
+      const next = { width, height, covers }
+      setSpace(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(surface)
+    for (const element of occluders) observer.observe(element)
+    return () => observer.disconnect()
+  }, [drawer, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment, status])
 
-  function pickTarget(target: Target, revision: string) {
-    if (!canPick) return
-    composer.setManualLabel('')
-    setPick({ revision, target })
-    setPanel(true)
-    setNotice('')
-  }
+  useLayoutEffect(() => {
+    const previous = priorView.current
+    priorView.current = view
+    if (previous === view) return
+    if (view.page === 'list') {
+      if (list.current) list.current.scrollTop = listScroll.current
+      const row = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[data-thread-row]') ?? [])
+        .find(button => button.dataset.threadRow === focusRow.current)
+      focusRow.current = ''
+      ;(row ?? heading.current)?.focus({ preventScroll: true })
+    } else if (view.page === 'reveal' || view.page === 'pick-replacement') {
+      returnButton.current?.focus({ preventScroll: true })
+    } else if (drawer) {
+      heading.current?.focus({ preventScroll: true })
+    } else if (view.page === 'closed') {
+      if (inspecting) return
+      if (opener.current?.isConnected && opener.current.offsetWidth && !opener.current.disabled) {
+        opener.current.focus({ preventScroll: true })
+      } else focusToolbar()
+      opener.current = null
+    }
+  }, [view, drawer])
 
-  function acceptSelection() {
-    if (preview.selection && revision && preview.mode === 'text') pickTarget(preview.selection, revision)
-  }
-
-  function reveal(thread: Thread) {
-    setSelected(thread.thread)
-    preview.reveal(thread.current_target)
-  }
-
-  const revealedThread = review?.threads.find(thread => thread.thread === selected)
-  const revealedTarget = JSON.stringify(revealedThread?.current_target)
-  const previousReveal = useRef({ selected, revealedTarget })
-  const revealChangedTarget = useEffectEvent(() => {
-    if (revealedThread) reveal(revealedThread)
+  const target = thread?.current_target
+  const revealTarget = useEffectEvent(() => {
+    if (view.page !== 'reveal' || !target) return
+    const canvas = stage.current?.getBoundingClientRect()
+    if (!canvas) return
+    const chromeTop = Math.min(canvas.bottom, ...Array.from(stage.current?.querySelectorAll('[data-reveal-boundary]') ?? [],
+      element => element.getBoundingClientRect().top))
+    preview.reveal(target, Math.max(1, chromeTop - canvas.top - 6), thread?.current_revision === revision)
   })
-  useEffect(() => {
-    const previous = previousReveal.current
-    if (previous.selected === selected && previous.revealedTarget !== revealedTarget) revealChangedTarget()
-    previousReveal.current = { selected, revealedTarget }
-  }, [selected, revealedTarget])
+  useLayoutEffect(() => {
+    if (ready) revealTarget()
+  }, [view, target && JSON.stringify(target), thread?.current_revision, revision, preview.sessionId, ready])
 
-  function replaceAttachment(thread: Thread) {
-    setReplacing(thread.thread)
-    setPick(null)
+  function focusToolbar() {
+    const control = expanded ? threadsButton.current : expandButton.current
+    control?.focus({ preventScroll: true })
+  }
+
+  function rememberList() {
+    if (view.page === 'list' && list.current) listScroll.current = list.current.scrollTop
+  }
+
+  function openThread(thread: Thread, button: HTMLButtonElement) {
+    rememberList()
+    if (view.page === 'closed' || view.page === 'reveal') opener.current = button
+    preview.changeMode('browse', false)
+    setExpanded(true)
+    setView({ page: 'conversation', thread: thread.thread })
     setNotice('')
+    setManualReference('')
+  }
+
+  function openList() {
+    if (!drawer && view.page === 'closed') opener.current = threadsButton.current
+    if (view.page === 'reveal' || view.page === 'conversation') focusRow.current = view.thread
+    preview.changeMode('browse', false)
+    setExpanded(true)
+    setView({ page: 'list' })
+    setNotice('')
+  }
+
+  function closeDrawer() {
+    rememberList()
+    preview.changeMode('browse', false)
+    setView({ page: 'closed' })
+  }
+
+  function finishInspect() {
+    if (view.page === 'pick-replacement') setView({ page: 'replace', thread: view.thread })
+    else inspectButton.current?.focus({ preventScroll: true })
+  }
+
+  function startInspect() {
+    if (!canPick) return
+    rememberList()
+    opener.current = inspectButton.current
+    setNotice('')
+    if (view.page !== 'closed') setView({ page: 'closed' })
     preview.changeMode('element')
   }
 
-  function cancelReplacement() {
-    setReplacing('')
-    setPick(null)
-    preview.changeMode('browse')
+  function toggleInspect() {
+    if (inspecting) {
+      preview.changeMode('browse', false)
+      finishInspect()
+    } else startInspect()
   }
 
-  async function confirmAttachment() {
-    if (!replacing || !validPick || !canConfirm) return
+  function openComment() {
+    if (!canPick || !preview.selection || !revision) return
+    if (view.page === 'pick-replacement') {
+      setReplacement({ target: preview.selection, revision })
+      setView({ page: 'replace', thread: view.thread })
+    } else {
+      setPick({ target: preview.selection, revision })
+      composer.resetTarget()
+      opener.current = inspectButton.current
+      setView({ page: 'compose' })
+    }
+    preview.changeMode('browse', false)
+  }
+
+  function startReplacement(thread: Thread) {
+    if (!canPick) return
+    setReplacement(null)
+    setNotice('')
+    setView({ page: 'pick-replacement', thread: thread.thread })
+    preview.changeMode('element')
+  }
+
+  async function confirmAttachment(thread: Thread) {
+    if (!validReplacement || mutation.current || !ready) return
+    mutation.current = true
     setPending(true)
     try {
-      const response = await writeReview('/threads/' + replacing + '/attach', validPick)
+      const response = await writeReview('/threads/' + encodeURIComponent(thread.thread) + '/attach', validReplacement)
       if (response.status === 409) {
-        setPick(null)
+        setReplacement(null)
         setNotice(pickPrompt)
       } else if (response.ok) {
-        setSelected(replacing)
-        preview.setAttachment('Replacement saved')
-        cancelReplacement()
-        setNotice('')
+        setReplacement(null)
+        setNotice('Replacement saved.')
+        setView(previous => previous.page === 'replace' && previous.thread === thread.thread
+          ? { page: 'conversation', thread: thread.thread } : previous)
       } else throw Error()
-      await refresh()
+      await refresh().catch(reportUnavailable)
     } catch {
       setNotice('Could not confirm replacement.')
     } finally {
+      mutation.current = false
       setPending(false)
     }
   }
 
-  async function lifecycle(thread: Thread) {
+  async function lifecycle(thread: Thread, action: Filter, undoing = false) {
+    if (!canWrite || mutation.current) return
+    mutation.current = true
     setPending(true)
     try {
-      const action = thread.lifecycle === 'open' ? 'resolve' : 'reopen'
-      const response = await writeReview('/threads/' + thread.thread + '/' + action)
+      const response = await writeReview('/threads/' + encodeURIComponent(thread.thread) +
+        (action === 'resolved' ? '/resolve' : '/reopen'))
       if (!response.ok) throw Error()
-      await refresh()
-      setNotice('')
+      const receipt: unknown = await response.json()
+      if (!isRecord(receipt) || receipt.lifecycle !== action || typeof receipt.updated_at !== 'string') throw Error()
+      setUndo(undoing ? undefined : { thread: thread.thread, previous: thread.lifecycle,
+        current: action, updatedAt: receipt.updated_at })
+      setNotice(action === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')
+      await refresh().catch(reportUnavailable)
     } catch {
-      setNotice('Thread update failed.')
+      setNotice('Could not update the thread.')
     } finally {
+      mutation.current = false
       setPending(false)
     }
   }
 
-  function changePanel(open: boolean) {
-    setPanel(open)
-    if (!open) toolbarThreads.current?.focus()
-  }
-
-  const draft = replacing ? {
-    type: 'replacement' as const,
-    replacement: {
-      body: review?.threads.find(thread => thread.thread === replacing)?.body,
-      pick: validPick, canConfirm, onConfirm: confirmAttachment, onCancel: cancelReplacement,
-    },
-  } : {
-    type: 'comment' as const,
-    content: (pick || composer.body || composer.attempt) && <CommentComposer composer={composer} />,
-  }
-
-  return <Collapsible.Root open={panel} onOpenChange={changePanel}
-    render={<main ref={shell} onKeyDown={event => {
-      if (event.key === 'Escape' && preview.mode !== 'browse') {
-        event.preventDefault()
-        preview.changeMode('browse')
-        browse.current?.focus()
+  function copyReference(reference: string) {
+    void (async () => {
+      try {
+        await navigator.clipboard.writeText(reference)
+        setNotice('Reference copied.')
+      } catch {
+        if (selected) setManualReference(selected)
+        setNotice('Select the thread reference to copy it.')
       }
-    }} />}
-    className="review-layout">
-    <ArtifactPreview src={review?.preview} bridge={preview} />
-    <ReviewToolbar bridge={preview} browse={browse} threads={toolbarThreads}
-      connection={connection} sourceStatus={review?.source_status} canWrite={canWrite}
-      replacing={!!replacing} canPick={canPick} onAcceptSelection={acceptSelection} />
-    <ThreadPanel review={review} draft={draft} notice={notice} pending={pending}
-      selected={selected} attachment={preview.attachment} showEmpty={!review?.threads.length && !pick && !composer.body}
-      canWrite={canWrite} canReplace={canReplace} onClose={() => changePanel(false)}
-      onCopy={reference => void navigator.clipboard.writeText(reference)
-        .catch(() => setNotice('Select the reference to copy it.'))}
-      onReveal={reveal} onReplace={replaceAttachment} onLifecycle={lifecycle} />
-  </Collapsible.Root>
+    })()
+  }
+
+  function goBack() {
+    if (view.page === 'replace' && thread) {
+      setReplacement(null)
+      setNotice('')
+      setView({ page: 'conversation', thread: thread.thread })
+    } else openList()
+  }
+
+  const pane = view.page === 'list' ? {
+    page: 'list' as const, filter, query, threads: numbered, scrollRef: list,
+    onFilter: (next: Filter) => {
+      if (next === filter) return
+      setFilter(next)
+      if (list.current) list.current.scrollTop = listScroll.current = 0
+    },
+    onQuery: (next: string) => {
+      setQuery(next)
+      if (list.current) list.current.scrollTop = listScroll.current = 0
+    },
+    onOpen: openThread,
+  } : view.page === 'compose' ? {
+    page: 'compose' as const, composer, onPick: startInspect,
+  } : view.page === 'replace' && thread ? {
+    page: 'replace' as const, thread, pick: validReplacement, pending, canPick,
+    onPick: () => startReplacement(thread), onConfirm: () => void confirmAttachment(thread),
+  } : view.page === 'conversation' && review && thread ? {
+    page: 'conversation' as const, thread, review, replies, pending, canReplace: canPick,
+    manualReference: manualReference === thread.thread, onCopy: copyReference,
+    onReveal: () => {
+      preview.changeMode('browse', false)
+      setView({ page: 'reveal', thread: thread.thread })
+    },
+    onReplace: () => startReplacement(thread),
+    onLifecycle: () => void lifecycle(thread, thread.lifecycle === 'open' ? 'resolved' : 'open'),
+  } : null
+
+  function onEscape(event: React.KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented) return
+    if (inspecting) {
+      event.preventDefault()
+      preview.changeMode('browse', false)
+      finishInspect()
+    } else if (drawer || view.page === 'reveal') {
+      closeDrawer()
+    } else if (expanded) {
+      setExpanded(false)
+      expandButton.current?.focus({ preventScroll: true })
+    }
+  }
+
+  return <main ref={shell} className="review-shell" onKeyDown={onEscape}>
+    <div ref={stage} className="relative isolate min-h-0 flex-1">
+      <span role="status" data-review-occluder={status === 'Ready' ? undefined : true}
+        className={status === 'Ready' ? 'sr-only' :
+          'pointer-events-none absolute top-2 right-2 z-[6] max-w-[calc(100%-16px)] rounded-[6px] bg-panel px-2 py-1 text-xs text-muted shadow-lift [overflow-wrap:anywhere]'}>
+        {status}
+      </span>
+      <ArtifactPreview src={review?.preview} bridge={preview} threads={numbered} activeThread={selected}
+        space={space} showPins={!inspecting && view.page !== 'compose' && view.page !== 'replace'}
+        selectionAction={canPick && inspecting && preview.selection ? {
+          label: view.page === 'pick-replacement' ? 'Use selection' : 'Comment', activate: openComment,
+        } : undefined}
+        onOpenThread={openThread} onPinLost={focusToolbar} />
+      {(view.page === 'reveal' || view.page === 'pick-replacement') && <div
+        data-review-occluder data-reveal-boundary
+        className="absolute right-3 bottom-3 z-[4] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-[6px] bg-panel px-1 text-[.8125rem] shadow-lift phone:bottom-16">
+        {view.page === 'reveal' && preview.attachment && <span role="status" className="px-1.5 text-muted">{preview.attachment}</span>}
+        <ReviewButton ref={returnButton} onClick={() => {
+          if (view.page === 'reveal') openList()
+          else if (view.page === 'pick-replacement') {
+            preview.changeMode('browse', false)
+            setView({ page: 'conversation', thread: view.thread })
+          }
+        }}>{view.page === 'reveal' ? 'Back to inbox' : 'Cancel replacement'}</ReviewButton>
+      </div>}
+      {(notice || canUndo) && <div data-review-occluder
+        className="absolute top-2 left-1/2 z-[6] flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[6px] bg-panel px-2.5 text-[.8125rem] shadow-lift">
+        <span role="status" className="py-2">{notice || (undo?.current === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')}</span>
+        {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, true)}>Undo</ReviewButton>}
+      </div>}
+      <div className="review-dock" data-drawer={drawer} data-expanded={expanded} data-reveal-boundary>
+        <ReviewToolbar bridge={preview} expanded={expanded} inspectButton={inspectButton} expandButton={expandButton}
+          threadsButton={threadsButton} drawer={drawer} openCount={numbered.filter(({ thread }) => thread.lifecycle === 'open').length}
+          canWrite={canWrite} canPick={canPick} hasDraft={canWrite && draftAvailable && view.page !== 'compose'}
+          onExpand={() => {
+            if (expanded) {
+              if (drawer || inspecting || view.page === 'reveal') closeDrawer()
+              opener.current = null
+              expandButton.current?.focus({ preventScroll: true })
+            }
+            setExpanded(!expanded)
+          }}
+          onThreads={() => { if (drawer) closeDrawer(); else openList() }}
+          onInspect={toggleInspect}
+          onText={() => preview.changeMode(preview.mode === 'text' ? 'element' : 'text')}
+          onResume={() => {
+            rememberList()
+            preview.changeMode('browse', false)
+            setView({ page: 'compose' })
+          }} />
+        {pane && <ThreadPanel pane={pane} size={size} headingRef={heading} geometry={preview.geometry}
+          canWrite={canWrite} onBack={goBack} onClose={closeDrawer} onSize={setSize} />}
+      </div>
+    </div>
+  </main>
 }

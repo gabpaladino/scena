@@ -1,109 +1,133 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { isRecord, validTarget } from '../preview/preview-protocol'
 import type { Target } from '../preview/preview-protocol'
-import { EvidenceDetails, ReviewButton } from '../ui/review-controls'
+import { ReviewButton } from '../ui/review-controls'
 import { writeReview } from '../review/use-review'
+import { commentLimit, useDraft } from './draft-storage'
 
 export type Pick = { revision: string, target: Target }
 type Attempt = Pick & { attempt: string, body: string }
-const commentLimit = 8192
-export const sectionClass = 'border-0 border-t border-solid border-border py-3'
-export const headingClass = 'm-0 text-[1rem]'
+type Draft = { body: string, attempt?: Attempt }
+const emptyDraft: Draft = { body: '' }
 export const pickPrompt = 'Pick a target in the current preview.'
+export const composerField = 'block w-full rounded-[6px] border border-solid border-border bg-field ' +
+  'px-2.5 py-2 text-base text-ink placeholder:text-muted'
+export const composerActions = 'flex flex-wrap items-center justify-end gap-1 phone:[&>button:last-child]:w-full'
 
 export function targetName(target: Target) {
   if ('anchor' in target) return target.label || target.anchor
-  if (target.kind === 'range') return target.quote
-  return [target.tag, target.label].filter(Boolean).join(' · ')
+  if (target.kind === 'range') return target.label || target.quote
+  return target.label || target.tag
+}
+
+function parseDraft(value: unknown): Draft {
+  if (!isRecord(value) || typeof value.body !== 'string') return emptyDraft
+  const attempt = value.attempt
+  if (isRecord(attempt) && validTarget(attempt.target) && typeof attempt.revision === 'string' &&
+      typeof attempt.attempt === 'string' && attempt.body === value.body) {
+    return { body: value.body, attempt: { target: attempt.target, revision: attempt.revision,
+      attempt: attempt.attempt, body: value.body } }
+  }
+  return { body: value.body }
 }
 
 type ComposerOptions = {
   pick: Pick | null
-  pending: boolean
-  setPending: (pending: boolean) => void
   clearPick: () => void
-  setNotice: (notice: string) => void
-  refresh: () => Promise<void>
+  onPosted: (thread: string | null) => void
+  refresh: () => Promise<unknown>
   reportUnavailable: () => void
 }
 
-export function useCommentComposer({ pick, pending, setPending, clearPick, setNotice,
-                                     refresh, reportUnavailable }: ComposerOptions) {
-  const [body, setBody] = useState('')
+export function useCommentComposer({ pick, clearPick, onPosted, refresh, reportUnavailable }: ComposerOptions) {
+  const [{ body, attempt }, update] = useDraft('comment', parseDraft, emptyDraft)
   const [manualLabel, setManualLabel] = useState('')
-  const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const [notice, setNotice] = useState('')
+  const [pending, setPending] = useState(false)
+  const posting = useRef(false)
   const excess = Array.from(body).length - commentLimit
-  const readOnly = !!attempt || pending
   const canSubmit = !pending && (!!attempt || (!!pick && !!body.trim() && excess <= 0))
 
   async function submit() {
-    if (!canSubmit) return
+    if (!canSubmit || posting.current) return
     const label = manualLabel.trim()
     const payload = attempt ?? (pick && {
       attempt: crypto.randomUUID(), body, revision: pick.revision,
       target: label ? { ...pick.target, label, incomplete: true as const } : pick.target,
     })
     if (!payload) return
+    posting.current = true
     setPending(true)
-    setAttempt(payload)
+    setNotice('')
+    update(() => ({ body, attempt: payload }))
     try {
       const response = await writeReview('/threads', payload)
       if (response.status === 409) {
-        setAttempt(null)
+        update(() => ({ body }))
         clearPick()
         setNotice(pickPrompt)
-        void refresh().catch(reportUnavailable)
-      } else if (!response.ok) {
-        setNotice('Comment could not be saved.')
-        if (response.status >= 400 && response.status < 500) setAttempt(null)
-      } else {
-        setAttempt(null)
-        clearPick()
-        setBody('')
-        setNotice('')
         await refresh().catch(reportUnavailable)
+      } else if (!response.ok) {
+        setNotice('Could not save the comment.')
+        if (response.status >= 400 && response.status < 500) update(() => ({ body }))
+      } else {
+        const next: unknown = await response.json()
+        update(() => emptyDraft)
+        clearPick()
+        await refresh().catch(reportUnavailable)
+        onPosted(isRecord(next) && typeof next.thread === 'string' ? next.thread : null)
       }
     } catch {
       setNotice('Submission unconfirmed. Retry this comment.')
     } finally {
+      posting.current = false
       setPending(false)
     }
   }
 
   return {
-    attempt, body, canSubmit, excess, manualLabel, readOnly, setBody,
+    attempt, body, canSubmit, excess, manualLabel, notice, pending, readOnly: !!attempt || pending,
+    setBody: (body: string) => update(() => ({ body })),
+    resetTarget: () => { setManualLabel(''); setNotice('') },
     setManualLabel: (value: string) => setManualLabel(Array.from(value).slice(0, 256).join('')),
     submit, target: attempt?.target ?? pick?.target,
   }
 }
 
-type CommentComposerProps = { composer: ReturnType<typeof useCommentComposer> }
-const fieldClass = 'my-2 block w-full rounded-lg border border-solid border-border bg-canvas p-2 ' +
-  '[font:1rem/1.4_system-ui,sans-serif] text-ink'
+type CommentComposerProps = {
+  composer: ReturnType<typeof useCommentComposer>
+  scrollClass: string
+  onPick: () => void
+}
 
-export function CommentComposer({ composer }: CommentComposerProps) {
-  const { target, body, manualLabel, readOnly, excess, attempt, canSubmit,
+export function CommentComposer({ composer, scrollClass, onPick }: CommentComposerProps) {
+  const { target, body, manualLabel, readOnly, excess, attempt, canSubmit, notice,
     setBody, setManualLabel, submit } = composer
-  return <section aria-label="Comment draft" className={sectionClass}>
-    <h2 className={headingClass}>Comment</h2>
-    <p className="my-2">{target ? targetName(target) : pickPrompt}</p>
-    {target && <EvidenceDetails label="Target context">
-      <p className="my-2">{target.before} <b>{target.quote}</b> {target.after}</p>
-    </EvidenceDetails>}
-    {target?.incomplete && <p className="my-2">Target evidence incomplete</p>}
-    {target && (target.incomplete || (!target.label && !target.quote)) &&
-      <label>Reviewer label (optional)
-        <input className={fieldClass} value={manualLabel} readOnly={readOnly}
-          onChange={event => setManualLabel(event.target.value)} />
-      </label>}
-    {target?.truncated && <p className="my-2">Target evidence truncated</p>}
-    <textarea aria-label="Comment" aria-describedby="comment-limit" aria-invalid={excess > 0}
-      className={fieldClass + ' min-h-16 resize-y'} value={body} readOnly={readOnly}
-      onChange={event => setBody(event.target.value)} />
-    <small id="comment-limit" className="block text-muted">{excess > 0
-      ? `Remove ${excess} more character${excess === 1 ? '' : 's'} to post.`
-      : '8,192 characters maximum.'}</small>
-    <ReviewButton primary disabled={!canSubmit} onClick={submit}>
-      {attempt ? 'Retry comment' : 'Post comment'}
-    </ReviewButton>
-  </section>
+  return <>
+    <div className={scrollClass}>
+      {target ? (target.quote || target.label) &&
+        <p className="m-0 rounded-[6px] bg-field px-2.5 py-2 text-[.8rem]">{target.quote || target.label}</p>
+        : <ReviewButton onClick={onPick}>Pick a target</ReviewButton>}
+      {target && !target.label && !target.quote &&
+        <label>Name this spot (optional)
+          <input className={composerField + ' mt-1'} value={manualLabel} readOnly={readOnly}
+            onChange={event => setManualLabel(event.target.value)} />
+        </label>}
+    </div>
+    <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-[11px] py-2"
+      onSubmit={event => { event.preventDefault(); void submit() }}>
+      {notice && <p role="alert" className="my-1 text-xs">{notice}</p>}
+      <textarea aria-label="Comment" aria-describedby={excess > 0 ? 'comment-limit' : undefined} aria-invalid={excess > 0}
+        className={composerField + ' min-h-11 max-h-[90px] resize-y'} value={body} readOnly={readOnly} rows={2}
+        placeholder="Write a comment…" onChange={event => setBody(event.target.value)} />
+      {excess > 0 && <small id="comment-limit" className="block text-muted">
+        Remove {excess} {excess === 1 ? 'character' : 'characters'} to post.
+      </small>}
+      <div className={composerActions}>
+        <ReviewButton type="submit" primary disabled={!canSubmit}>
+          {attempt ? 'Retry comment' : 'Post comment'}
+        </ReviewButton>
+      </div>
+    </form>
+  </>
 }

@@ -86,3 +86,30 @@ const fragments = { ...ready, type: 'highlight', boxes: [[0, 0, 32, 12], [0, 12,
 assert.deepEqual(receive(fragments), fragments)
 assert.equal(receive({ ...fragments, boxes: Array(65).fill([0, 0, 1, 1]) }), null)
 assert.equal(receive({ ...fragments, boxes: [[0, 0, -1, 1]] }), null)
+
+const dirty = { ...ready, type: 'geometry-dirty' }
+assert.deepEqual(receive(dirty), dirty)
+assert.equal(receive({ ...dirty, targets: [] }), null)
+const geometry = {
+  ...ready,
+  type: 'geometry',
+  request: '3687bc2a-3073-4c03-886e-e927bdd7446f',
+  results: [{ status: 'attached', box: [8, 10, 20, 30] }, { status: 'hidden', box: null }],
+}
+const applied = { ...ready, type: 'mode-applied', request: geometry.request }
+assert.deepEqual(receive(applied), applied)
+assert.equal(receive({ ...applied, request: 'invalid' }), null)
+assert.equal(receive({ ...applied, document: 'previous' }), null)
+assert.deepEqual(receive(geometry), geometry)
+const approximate = { ...geometry, results: [{ status: 'ambiguous', box: [8, 10, 1, 1] }] }
+assert.deepEqual(receive(approximate), approximate)
+for (const change of [
+  { request: 'invalid' }, { document: 'superseded' }, { generation: 'old' }, { results: [] },
+  { results: Array(5).fill(geometry.results[0]) },
+  { results: [{ status: 'removed', box: [0, 0, 20, 10] }] },
+  { results: [{ status: 'attached', box: [0, -5, 20, 10] }] },
+  { results: [{ status: 'attached', box: [0, 0, 0, 10] }] },
+  { results: [{ status: 'attached', box: null, authority: 'extra' }] },
+]) assert.equal(receive({ ...geometry, ...change }), null)
+for (const override of [{ source: {} }, { origin: 'https://example.org' }])
+  assert.equal(receive(geometry, override), null)
