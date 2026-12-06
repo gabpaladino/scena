@@ -59,8 +59,15 @@
       width: rect.width, height: rect.height }
   }
   function contrastBounds(parent, projection) {
-    const fill = getComputedStyle(parent).webkitTextFillColor
-    if (!fill.startsWith('rgb(')) return []
+    let fill = getComputedStyle(parent).webkitTextFillColor
+    if (!fill.startsWith('rgb(')) {
+      // WebKit uses these translucent colors for text on native buttons.
+      // At this alpha a distinct 8-bit channel still differs after blending.
+      const native = /^rgba\((0, 0, 0|255, 255, 255), 0\.8\)$/.exec(fill)
+      const button = native && parent.closest('button')
+      if (!button || getComputedStyle(button).appearance !== 'auto') return []
+      fill = `rgb(${native[1]})`
+    }
     for (let el = parent; el; el = el.parentElement) {
       const css = getComputedStyle(el)
       if (css.display === 'contents') continue
@@ -87,7 +94,7 @@
       css.rotate === 'none' && css.perspective === 'none' && css.transformStyle === 'flat' &&
       css.backfaceVisibility === 'visible' && css.zoom === '1' &&
       css.fontFamily.split(',').every(name =>
-        /^(?:system-ui|sans-serif|serif|monospace|Arial|"Times New Roman")$/i.test(name.trim())) &&
+        /^(?:system-ui|sans-serif|serif|monospace|-apple-system|-webkit-standard|Arial|"Times New Roman")$/i.test(name.trim())) &&
       !css.unicodeBidi.includes('override') &&
       css.opacity === '1' && css.filter === 'none' && css.backdropFilter === 'none' &&
       css.mixBlendMode === 'normal' && css.backgroundImage === 'none' &&
@@ -201,8 +208,7 @@
         if (!textRendered(node.parentElement)) return
         const range = document.createRange()
         range.selectNodeContents(node)
-        for (const [index, rect] of Array.from(range.getClientRects()).entries())
-          yield { rect, host: node.parentElement, range, index }
+        for (const rect of range.getClientRects()) yield { rect, host: node.parentElement, range }
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         if (getComputedStyle(node).display === 'contents') {
           for (const child of node.childNodes) yield* fragments(child)
@@ -221,35 +227,6 @@
   }
   function isVisible(el, reachable = false, projection) {
     return !anchorFragments(el, reachable, projection).next().done
-  }
-  function scrollAnchor(el) {
-    const fragment = anchorFragments(el, true).next().value
-    scrollFragment(fragment)
-  }
-  function scrollFragment(fragment) {
-    if (!fragment) return
-    if (!fragment.range) {
-      fragment.host.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-      return
-    }
-    // A boxless host cannot scroll its text into view. Expose the selected
-    // line fragment in each scrollport, remeasuring after each inner scroll.
-    const root = document.scrollingElement
-    for (let port = fragment.host; port; port = port.parentElement) {
-      const rect = fragment.range.getClientRects()[fragment.index]
-      if (!rect) return
-      if (port === root) {
-        window.scrollBy({ left: scrollDelta(rect.left, rect.right, 0, innerWidth),
-          top: scrollDelta(rect.top, rect.bottom, 0, innerHeight), behavior: 'instant' })
-        break
-      }
-      const css = getComputedStyle(port)
-      if (!['auto', 'scroll'].includes(css.overflowX) && !['auto', 'scroll'].includes(css.overflowY)) continue
-      const bounds = port.getBoundingClientRect()
-      const left = bounds.left + port.clientLeft, top = bounds.top + port.clientTop
-      port.scrollBy({ left: scrollDelta(rect.left, rect.right, left, left + port.clientWidth),
-        top: scrollDelta(rect.top, rect.bottom, top, top + port.clientHeight), behavior: 'instant' })
-    }
   }
   function scrollDelta(start, end, min, max) {
     return start < min ? start - min : Math.max(0, end - max)
@@ -1345,7 +1322,10 @@
       const pending = revealScrolls.get(event.target)
       if (!pending) return
       const { port, left, top } = pending
-      if (left === port.scrollLeft && top === port.scrollTop) event.stopImmediatePropagation()
+      if (left === port.scrollLeft && top === port.scrollTop) {
+        geometryDirty()
+        event.stopImmediatePropagation()
+      }
       if (type === 'scrollend' || left !== port.scrollLeft || top !== port.scrollTop)
         revealScrolls.delete(event.target)
     }, true)
@@ -1367,13 +1347,13 @@
     for (const [port, offset] of projection)
       scrollForReveal(port, port.scrollLeft + offset.x, port.scrollTop + offset.y)
   }
-  function revealMatch({ el, range, projection }) {
+  function revealMatch({ el, range, projection }, visibleHeight) {
     const host = range?.startContainer.parentElement
     const rect = range ? projectedRect(range.getClientRects()[0], host, projection)
       : anchorFragments(el, false, projection).next().value?.rect
     if (!rect) return false
     const x = scrollDelta(rect.left, rect.right, 0, innerWidth)
-    const y = scrollDelta(rect.top, rect.bottom, 0, innerHeight)
+    const y = resizeScrollDelta(rect.top, rect.bottom, 0, visibleHeight)
     // Viewport-relative paint can change when scrolling the document.
     if (x || y) {
       const nodes = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT)
@@ -1386,16 +1366,18 @@
     applyScrollProjection(projection)
     const root = document.scrollingElement
     if (root) scrollForReveal(root, root.scrollLeft + x, root.scrollTop + y)
-    highlight(el, 'locked', range)
+    if (!visibleTargetBox(el, range, visibleHeight)) return false
+    highlight(el, 'revealed', range)
     return true
   }
-  let highlightState, highlightedRange
+  let highlightState, highlightedRange, highlightHint
   let highlightFrame, previousHighlight
   let highlightViewport
-  function breadcrumb(el) {
-    const label = el.hasAttribute('data-scena-anchor') && anchorId(el)
-    return Array.from(label || [el.parentElement?.localName, el.localName].filter(Boolean).join(' › '))
-      .slice(0, 48).join('')
+  function hoverLabel(el) {
+    if (!prepareCapture()) return el.localName
+    const details = {}
+    const generated = measureGenerated(el, details)
+    return capture(el, 48, details, false, null, { generated }).value || el.localName
   }
   function resizeScrollDelta(start, end, min, max) {
     if (end - start <= max - min) return scrollDelta(start, end, min, max)
@@ -1421,9 +1403,7 @@
   function positionHighlight() {
     if (!highlighted?.isConnected) highlighted = highlightedRange = null
     const width = innerWidth, height = innerHeight
-    // A panel can reflow the frame after a pick or reveal. Keep a visible
-    // target in view across that resize, while allowing ordinary scrolling.
-    if (highlighted && highlightViewport?.visible && highlightState !== 'hover' &&
+    if (highlighted && highlightViewport?.visible && highlightState === 'revealed' &&
         (highlightViewport.width !== width || highlightViewport.height !== height)) {
       keepHighlightInView(width, height)
     }
@@ -1442,7 +1422,7 @@
       }
     }
     highlightViewport = { width, height, visible }
-    const hint = geometry.box && highlightState === 'hover' ? breadcrumb(highlighted) : ''
+    const hint = geometry.box ? highlightHint : ''
     const key = JSON.stringify([geometry, hint])
     if (key !== previousHighlight) {
       previousHighlight = key
@@ -1451,10 +1431,12 @@
     if (highlighted) highlightFrame = requestAnimationFrame(positionHighlight)
   }
   function highlight(el, state, range = null) {
+    if (highlighted === el && highlightState === state && !range) return
     cancelAnimationFrame(highlightFrame)
     highlighted = el
     highlightedRange = range
     highlightState = state
+    highlightHint = el && state === 'hover' ? hoverLabel(el) : ''
     highlightViewport = null
     positionHighlight()
   }
@@ -1477,6 +1459,65 @@
   measurementStyle.showPopover()
   measurementSheet = measurementStyle.sheet
 
+  function measureTarget(target) {
+    const resolved = resolveTarget(target)
+    if (resolved.projection) return { status: 'hidden', box: null }
+    // A pin's 44 px hit area has to fit without moving its exposed center.
+    const box = resolved.el ? visibleTargetBox(resolved.el, resolved.range, innerHeight, 22) : null
+    return { status: resolved.status, box }
+  }
+  function visibleTargetBox(el, range, visibleHeight, margin = 0) {
+    const fragments = range ? rangeBoxes(range) : Array.from(anchorFragments(el, false),
+      ({ rect, clip }) => {
+        const x = Math.max(0, rect.left, clip.left), y = Math.max(0, rect.top, clip.top)
+        return [x, y, Math.min(innerWidth, rect.right, clip.right) - x,
+          Math.min(innerHeight, rect.bottom, clip.bottom) - y]
+      })
+    const owner = range ? rangeContainer(range) : el
+    // Hit test the clipped box before offering a pin. A target can have
+    // verified evidence and still sit behind authored chrome.
+    const rule = measurementSheet.insertRule(`*, *::before, *::after {pointer-events:auto!important}`)
+    try {
+      for (const [left, top, width, height] of fragments) {
+        const x1 = Math.max(margin, left), y1 = Math.max(margin, top)
+        const x2 = Math.min(innerWidth - margin, left + width)
+        const y2 = Math.min(visibleHeight - margin, top + height)
+        if (x2 <= x1 || y2 <= y1) continue
+        const point = exposedPoint(owner, x1, y1, x2 - x1, y2 - y1)
+        if (point) {
+          const [x, y] = point
+          // Return the verified pin location. A fragment's full rectangle can
+          // extend behind authored chrome even when one point is exposed.
+          return [Math.max(0, x - .5), Math.max(0, y - .5), 1, 1]
+        }
+      }
+      return null
+    } finally { measurementSheet.deleteRule(rule) }
+  }
+  let watchingGeometry = false, geometryFrame
+  function geometryDirty() {
+    if (!watchingGeometry || geometryFrame) return
+    geometryFrame = requestAnimationFrame(() => {
+      geometryFrame = null
+      send({ type: 'geometry-dirty' })
+    })
+  }
+  function watchGeometry() {
+    if (watchingGeometry) return
+    watchingGeometry = true
+    new MutationObserver(geometryDirty).observe(document.documentElement,
+      { attributes: true, childList: true, characterData: true, subtree: true })
+    const resize = new ResizeObserver(geometryDirty)
+    resize.observe(document.documentElement)
+    if (document.body) resize.observe(document.body)
+    for (const type of ['scroll', 'resize', 'load', 'mouseover', 'focusin', 'focusout',
+                        'transitionstart', 'transitionend', 'transitioncancel',
+                        'animationstart', 'animationend', 'animationcancel']) {
+      addEventListener(type, geometryDirty, true)
+    }
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', geometryDirty)
+  }
+
   addEventListener('message', event => {
     if (event.source !== parent || typeof event.data !== 'string' || event.data.length > 32768) return
     let msg
@@ -1490,49 +1531,53 @@
     }
     if (msg.document !== documentId) return
     if (msg.type === 'mode' && typeof msg.inspect === 'boolean' &&
+        typeof msg.request === 'string' && /^[a-f0-9-]{36}$/.test(msg.request) &&
         (msg.text === undefined || typeof msg.text === 'boolean')) {
       inspect = msg.inspect
       textMode = inspect && msg.text === true
       tap = pointer = null
-      overlap = []
-      if (inspect && !textMode) navigate(1, true)
-      else highlight(null)
-      if (textMode) updateSelection()
+      if (inspect) getSelection()?.removeAllRanges()
+      highlight(null)
+      if (inspect && !textMode && document.activeElement?.matches(':focus-visible'))
+        highlight(preferred(document.activeElement), 'hover')
+      send({ type: 'mode-applied', request: msg.request })
     }
-    if (msg.type === 'refine' && inspect && !textMode) refine(msg.direction)
+    if (msg.type === 'measure' && typeof msg.request === 'string' && /^[a-f0-9-]{36}$/.test(msg.request) &&
+        Array.isArray(msg.targets) && msg.targets.length > 0 && msg.targets.length <= 4 &&
+        msg.targets.every(validStoredTarget)) {
+      watchGeometry()
+      send({ type: 'geometry', request: msg.request, results: msg.targets.map(measureTarget) })
+    }
     const reveal = msg.type === 'reveal'
     if ((reveal || msg.type === 'observe') && msg.target && typeof msg.target === 'object' &&
         validStoredTarget(msg.target) && typeof msg.request === 'string' && msg.request.length <= 64) {
       if (reveal) highlight(null)
       const resolved = resolveTarget(msg.target)
-      const status = reveal && resolved.el && !revealMatch(resolved) ? 'ambiguous'
+      const height = Number.isFinite(msg.visibleHeight) ?
+        Math.max(1, Math.min(innerHeight, msg.visibleHeight)) : innerHeight
+      const status = reveal && resolved.el && !revealMatch(resolved, height) ? 'ambiguous'
         : !reveal && resolved.projection ? 'hidden' : resolved.status
       send({ type: reveal ? 'attachment' : 'observation', request: msg.request, status })
     }
   })
 
-  const controls = 'button,a[href],input,select,textarea,summary,[role="button"],[role="link"]'
+  const controls = 'button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[tabindex]'
   const media = 'img,canvas,video,iframe,object,embed'
+  const textBlocks = 'p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,pre,label,figcaption,caption'
+  const regions = 'section,article,aside,nav,header,footer,main,figure,[role="region"]'
   function selectable(el) {
     return el instanceof Element && !el.closest('head,script,style,noscript,template') &&
       (el.hasAttribute('data-scena-anchor') || (el !== document.body && el !== document.documentElement))
   }
   function preferred(el) {
-    const host = el?.closest(media) || el?.closest(controls + ',[data-scena-anchor]') || el
+    if (!selectable(el)) return null
+    const host = el.closest(controls) || el.closest('[data-scena-anchor],' + media) ||
+      el.closest('svg') && el || el.closest(textBlocks) || el.closest(regions) || el
     return selectable(host) ? host : null
   }
   function candidate(event, point) {
     const el = preferred(event.target)
     return el && isVisible(el) && exposed(el, point) ? el : null
-  }
-  let overlap = []
-  function rememberPoint(point, el) {
-    overlap = [el]
-    if (!point) return
-    for (const hit of document.elementsFromPoint(point.clientX, point.clientY)) {
-      const other = preferred(hit)
-      if (other && !overlap.includes(other) && !el.contains(other) && !other.contains(el)) overlap.push(other)
-    }
   }
   function lock(el) {
     if (!el || !isVisible(el)) return
@@ -1541,22 +1586,8 @@
     highlight(el, 'locked')
     send({ type: 'pick', target })
   }
-  function refine(direction) {
-    if (!highlighted) return
-    if (direction === 'confirm') lock(highlighted)
-    if (direction === 'parent') {
-      const parent = highlighted.parentElement
-      if (selectable(parent)) lock(parent)
-    }
-    if (direction === 'child' && !highlighted.matches(media)) {
-      lock(Array.from(highlighted.children).find(el => selectable(el) && isVisible(el)))
-    }
-    if (direction === 'overlap' && overlap.length > 1) {
-      lock(overlap[(overlap.indexOf(highlighted) + 1) % overlap.length])
-    }
-  }
-  let pointer, tap, textMode = false
-  const editingControl = 'input,textarea,select,video,audio,summary,[contenteditable]:not([contenteditable="false"])'
+  let pointer, tap, textMode = false, selectionFrame
+  const editingControl = 'input,textarea,select,video,audio,[contenteditable]:not([contenteditable="false"])'
   function moved(gesture, point) {
     return Math.hypot(gesture.x - point.clientX, gesture.y - point.clientY) > 8
   }
@@ -1565,13 +1596,12 @@
     addEventListener(type, event => {
       if (!inspect) return
       event.stopImmediatePropagation()
-      if (type !== 'pointermove' || textMode) return
+      if (event.pointerType === 'touch' || textMode) return
+      if (type === 'pointerout' && !event.relatedTarget && highlightState === 'hover') highlight(null)
+      if (type !== 'pointermove') return
       if (pointer && moved(pointer, event)) pointer.el = null
-      if (!pointer && !tap && highlightState !== 'locked') {
-        const el = candidate(event, event)
-        if (el) rememberPoint(event, el)
-        highlight(el, 'hover')
-      }
+      if (!event.buttons && highlightState !== 'locked' && highlightState !== 'range')
+        highlight(candidate(event, event), 'hover')
     }, true)
   }
   function exposed(el, point) {
@@ -1588,53 +1618,46 @@
       const left = Math.max(0, rect.left, clip.left), right = Math.min(innerWidth, rect.right, clip.right)
       const top = Math.max(0, rect.top, clip.top), bottom = Math.min(innerHeight, rect.bottom, clip.bottom)
       if (left >= right || top >= bottom) continue
-      for (const x of [0.5, 0.1, 0.9]) {
-        for (const y of [0.5, 0.1, 0.9]) {
-          if (el.contains(document.elementFromPoint(left + x * (right-left), top + y * (bottom-top)))) return true
-        }
-      }
+      if (exposedPoint(el, left, top, right - left, bottom - top)) return true
     }
     return false
   }
-  function navigate(direction, first = false) {
-    const items = Array.from(document.querySelectorAll('body *,[data-scena-anchor]')).filter(el => {
-      if (!selectable(el)) return false
-      if (el.matches(controls + ',' + media + ',[data-scena-anchor]')) return true
-      if (el.closest(controls + ',[data-scena-anchor]')) return false
-      return el instanceof SVGGraphicsElement ||
-        Array.from(el.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())
-    })
-    // Prefer the author's entry point when the document provides one.
-    const entry = first ? items.findIndex(el => el.hasAttribute('data-scena-anchor')) : -1
-    const index = first ? entry - 1 : items.indexOf(highlighted)
-    const start = index < 0 ? (direction > 0 ? -1 : 0) : index
-    for (let step = 1; step <= items.length; step++) {
-      const el = items[(start + step * direction + items.length) % items.length]
-      if (!isVisible(el, true)) continue
-      scrollAnchor(el)
-      if (exposed(el)) {
-        overlap = []
-        highlight(el, 'hover')
-        return
+  function exposedPoint(el, left, top, width, height) {
+    if (!el) return null
+    for (const xFraction of [.1, .5, .9]) {
+      for (const yFraction of [.1, .5, .9]) {
+        const x = left + xFraction * width
+        const y = top + yFraction * height
+        if (el.contains(document.elementFromPoint(x, y))) return [x, y]
       }
     }
-    highlight(null)
+    return null
   }
 
+  function queueSelection() {
+    if (!inspect || selectionFrame) return
+    selectionFrame = requestAnimationFrame(() => {
+      selectionFrame = null
+      updateSelection()
+    })
+  }
   function updateSelection() {
-    if (!textMode || !inspect) return
+    if (!inspect || pointer) return
     const selection = getSelection()
     const range = selection?.rangeCount === 1 && !selection.isCollapsed ? selection.getRangeAt(0) : null
     const target = range && rangeEvidence(range)
     if (target) {
       const node = range.commonAncestorContainer
       highlight(node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement, 'range', range.cloneRange())
-    } else highlight(null)
-    send({ type: 'selection', target: target || null })
+      send({ type: 'selection', target })
+    } else if (highlightState === 'range') {
+      highlight(null)
+      send({ type: 'selection', target: null })
+    }
   }
   document.addEventListener('selectionchange', event => {
     if (inspect) event.stopImmediatePropagation()
-    updateSelection()
+    queueSelection()
   }, true)
 
   for (const type of ['touchstart','touchmove','touchend','touchcancel']) {
@@ -1649,15 +1672,16 @@
       const point = event.changedTouches[0]
       if (type === 'touchstart') {
         tap = event.touches.length === 1
-          ? { el: candidate(event, point), id: point.identifier, x: point.clientX, y: point.clientY } : null
+          ? { el: candidate(event, point), id: point.identifier, x: point.clientX, y: point.clientY,
+              started: performance.now() } : null
       } else if (type === 'touchcancel' || !tap || point.identifier !== tap.id || moved(tap, point)) {
         tap = null
       } else if (type === 'touchend') {
-        const el = tap.el
+        const { el, started } = tap
         tap = null
-        if (el && event.touches.length === 0 && exposed(el, point)) {
+        if (el && event.touches.length === 0 && performance.now() - started < 450 &&
+            getSelection()?.isCollapsed !== false && exposed(el, point)) {
           event.preventDefault()
-          rememberPoint(point, el)
           lock(el)
         }
       }
@@ -1676,39 +1700,38 @@
     addEventListener(type, event => {
       if (!inspect) return
       event.stopImmediatePropagation()
+      if (type === 'scroll' || type === 'focusin' || type === 'focusout') geometryDirty()
       if (type === 'keydown' && event.key === 'Escape') {
         event.preventDefault()
         inspect = textMode = false
+        tap = pointer = null
+        getSelection()?.removeAllRanges()
         highlight(null)
         send({ type: 'browse' })
         return
       }
-      if (textMode) {
-        const editing = event.target.closest?.(editingControl)
-        if (['click','auxclick','beforeinput','dragstart'].includes(type) ||
-            (editing && ['pointerdown','mousedown','contextmenu'].includes(type)) ||
-            (type.startsWith('key') && (['Enter',' '].includes(event.key) ||
-              (event.key !== 'Tab' && event.target.closest?.(controls + ',' + editingControl))))) event.preventDefault()
-        return
-      }
-      if (['scroll','wheel','focus','blur','focusin','focusout'].includes(type) ||
-          (type.startsWith('key') && event.key === 'Tab')) return
-      event.preventDefault()
-      if (type === 'keydown' && ['ArrowDown','ArrowUp'].includes(event.key)) {
-        navigate(event.key === 'ArrowDown' ? 1 : -1)
-      } else if (type === 'keydown' && event.key === 'ArrowLeft') refine('parent')
-      else if (type === 'keydown' && event.key === 'ArrowRight') refine('child')
-      else if (type === 'keydown' && event.key === 'Enter') refine('confirm')
-      if (type === 'pointerdown' && event.pointerType !== 'touch') {
+      const editing = event.target.closest?.(editingControl)
+      const activationKey = ['Enter', ' '].includes(event.key) && event.target.matches?.(':focus')
+      if (['click','auxclick','beforeinput','dragstart'].includes(type) ||
+          (editing && ['pointerdown','mousedown','contextmenu'].includes(type)) ||
+          (type.startsWith('key') && (activationKey || (editing && event.key !== 'Tab'))))
+        event.preventDefault()
+      if (textMode) return
+      if (type === 'focusin' && event.target.matches?.(':focus-visible') &&
+          highlightState !== 'range' && highlightState !== 'locked') {
+        highlight(candidate(event, null), 'hover')
+      } else if (type === 'keydown' && activationKey) {
+        lock(candidate(event, null))
+      } else if (type === 'pointerdown' && event.pointerType !== 'touch') {
         pointer = event.button === 0 ? { el: candidate(event, event), x: event.clientX, y: event.clientY } : null
-      } else if (type === 'pointerup' && pointer && moved(pointer, event)) pointer.el = null
-      else if (type === 'click') {
-        const point = event.detail ? event : null
-        const el = candidate(event, point)
-        if (el && (!point || pointer?.el === el)) {
-          rememberPoint(point, el)
-          lock(el)
-        }
+        if (highlightState === 'hover') highlight(null)
+      } else if (type === 'pointerup' && pointer) {
+        const el = pointer.el
+        const dragged = moved(pointer, event)
+        pointer = null
+        if (!dragged && el && candidate(event, event) === el && getSelection()?.isCollapsed !== false) lock(el)
+        else queueSelection()
+      } else if (type === 'blur' && event.target === window) {
         pointer = null
       }
     }, true)

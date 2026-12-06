@@ -1,26 +1,106 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { PreviewBridge } from './use-preview-bridge'
+import type { Box } from './preview-protocol'
+import type { NumberedThread } from '../threads/thread-panel'
+import type { Thread } from '../review/use-review'
+import { targetName } from '../threads/comment-composer'
+import { ReviewButton } from '../ui/review-controls'
+
+export type PreviewSpace = { width: number, height: number, covers: Box[] }
+const pinSize = 44
+const selectionWidth = 116
+
+function overlaps(a: Box, b: Box) {
+  return a[0] < b[0] + b[2] && a[0] + a[2] > b[0] &&
+    a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
+}
+
+function placePins(bridge: PreviewBridge, threads: NumberedThread[], space: PreviewSpace) {
+  const placed: { item: NumberedThread, box: Box }[] = []
+  if (space.width < pinSize || space.height < pinSize) return placed
+  for (const item of threads) {
+    if (item.thread.lifecycle !== 'open') continue
+    const rect = bridge.geometry.get(item.thread.thread)?.box
+    if (!rect || space.covers.some(cover => overlaps(rect, cover))) continue
+    const [left, top, width, height] = rect
+    const pin: Box = [left + (width - pinSize) / 2, top + (height - pinSize) / 2, pinSize, pinSize]
+    if (pin[0] < 0 || pin[1] < 0 || pin[0] + pinSize > space.width || pin[1] + pinSize > space.height) continue
+    if (space.covers.some(cover => overlaps(pin, cover)) || placed.some(other => overlaps(pin, other.box))) continue
+    placed.push({ item, box: pin })
+  }
+  return placed
+}
+
+function placeSelection(box: Box, space: PreviewSpace): Box {
+  const [left, top, , height] = box
+  const x = Math.max(4, Math.min(left, space.width - selectionWidth - 4))
+  const candidates: Box[] = [[x, top + height + 5, selectionWidth, pinSize],
+    [x, top - pinSize - 5, selectionWidth, pinSize]]
+  return candidates.find(candidate => candidate[1] >= 4 && candidate[1] + pinSize <= space.height - 4 &&
+    !space.covers.some(cover => overlaps(candidate, cover))) ?? [x, 4, selectionWidth, pinSize]
+}
 
 type ArtifactPreviewProps = {
   src: string | undefined
-  bridge: Pick<PreviewBridge, 'closed' | 'generation' | 'frame' | 'loaded' | 'phase' | 'highlight'>
+  bridge: PreviewBridge
+  threads: NumberedThread[]
+  activeThread?: string
+  space: PreviewSpace
+  showPins: boolean
+  selectionAction?: { label: string, activate: () => void }
+  onOpenThread: (thread: Thread, opener: HTMLButtonElement) => void
+  onPinLost: () => void
 }
 
-export function ArtifactPreview({ src, bridge }: ArtifactPreviewProps) {
+export function ArtifactPreview({ src, bridge, threads, activeThread, space, showPins, selectionAction,
+                                  onOpenThread, onPinLost }: ArtifactPreviewProps) {
   const { closed, generation, frame, loaded, phase, highlight } = bridge
+  const switching = bridge.modePending || (bridge.mode !== 'browse' && phase.state !== 'ready')
+  const focusedPin = useRef<string | null>(null)
   const firstBox = highlight?.boxes[0]
-  return <div className="relative overflow-hidden rounded-xl border border-solid border-border bg-canvas [grid-area:canvas]">
-    {!closed && src && <iframe key={generation} ref={frame} sandbox="allow-scripts"
-      className="block size-full border-0 bg-[Canvas] focus-visible:outline-offset-[-2px]"
+  const selectionBox = selectionAction && firstBox ? placeSelection(firstBox, space) : undefined
+  const pins = showPins ? placePins(bridge, threads, space) : []
+
+  useLayoutEffect(() => {
+    if (focusedPin.current && !pins.some(pin => pin.item.thread.thread === focusedPin.current)) {
+      focusedPin.current = null
+      if (document.activeElement === document.body) onPinLost()
+    }
+  })
+
+  return <div className="absolute inset-0 isolate overflow-hidden rounded-[9px] bg-panel">
+    {!closed && src && <iframe key={generation} ref={frame} sandbox="allow-scripts" inert={switching}
+      className={'block size-full border-0 bg-[Canvas]' + (switching ? ' pointer-events-none' : '')}
       title="Artifact preview" src={src + '&generation=' + generation}
       referrerPolicy="no-referrer" onLoad={loaded} />}
     {!closed && phase.state === 'ready' && highlight && <>
       {highlight.boxes.map(([left, top, width, height], index) =>
         <div key={index} aria-hidden="true" data-scena-outline style={{ left, top, width, height }}
-          className="pointer-events-none absolute outline-solid outline-[3px] outline-offset-[1px] outline-selection [box-shadow:0_0_0_6px_var(--linen-canvas)]" />)}
+          className="pointer-events-none absolute z-[1] outline-[2px] outline-solid outline-[var(--selection-inner)] [box-shadow:0_0_0_4px_var(--selection-outer)]" />)}
       {firstBox && highlight.hint && <span aria-hidden="true"
-        className="anchor-hint pointer-events-none absolute max-w-[min(9rem,50%-4px)] rounded bg-action px-2 py-0.5 text-[.75rem] text-on-action [overflow-wrap:anywhere]"
-        style={{ left: `clamp(4px, ${firstBox[0]}px, 100% - min(9rem, 50%))`, top: Math.max(0, firstBox[1] - 20) }}>
+        className="pointer-events-none absolute z-[1] max-w-[min(12rem,65%)] truncate rounded-[4px] bg-action px-1.5 py-0.5 text-xs text-on-action"
+        style={{ left: `clamp(4px, ${firstBox[0]}px, 100% - min(12rem, 65%))`, top: Math.max(0, firstBox[1] - 23) }}>
         {highlight.hint}</span>}
     </>}
+    {selectionAction && selectionBox && <div className="absolute z-[3] w-[116px]"
+      style={{ left: selectionBox[0], top: selectionBox[1] }}>
+      <ReviewButton className="bg-panel text-[.8125rem] shadow-lift" onMouseDown={event => event.preventDefault()}
+        onClick={selectionAction.activate}>{selectionAction.label}</ReviewButton>
+    </div>}
+    {!!pins.length && <div aria-label="Thread pins" className="pointer-events-none absolute inset-0 z-[2]">
+      {pins.map(({ item, box: [left, top] }) => {
+        const { thread, number } = item
+        return <ReviewButton key={thread.thread} aria-label={`Thread ${number}: ${targetName(thread.original_target)}`}
+          aria-current={activeThread === thread.thread ? 'true' : undefined} data-thread-pin={thread.thread}
+          className="group pointer-events-auto absolute grid size-11 place-items-center p-0 enabled:hover:bg-transparent"
+          style={{ left, top }} onFocus={() => { focusedPin.current = thread.thread }}
+          onBlur={event => { if (event.relatedTarget) focusedPin.current = null }}
+          onClick={event => onOpenThread(thread, event.currentTarget)}>
+          <span className="grid min-h-[29px] min-w-[29px] place-items-center rounded-[7px_7px_7px_3px] bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-action group-hover:text-on-action group-aria-current:bg-action group-aria-current:text-on-action">
+            {number}
+          </span>
+        </ReviewButton>
+      })}
+    </div>}
   </div>
 }

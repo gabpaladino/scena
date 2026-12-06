@@ -10,7 +10,11 @@ export type Thread = {
   current_target: Target
   original_revision: string
   current_revision: string
+  created_at: string
+  updated_at: string
+  replies: Reply[]
 }
+export type Reply = { id: string, body: string, created_at: string }
 
 export type Snapshot = {
   review: string
@@ -21,14 +25,23 @@ export type Snapshot = {
   threads: Thread[]
 }
 
-function validThread(value: unknown): value is Thread {
+export function validReply(value: unknown): value is Reply {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.body === 'string' &&
+    typeof value.created_at === 'string'
+}
+
+type SnapshotThread = Omit<Thread, 'replies'> & { replies?: Reply[] }
+
+function validThread(value: unknown): value is SnapshotThread {
   return isRecord(value) && typeof value.thread === 'string' && typeof value.body === 'string' &&
     (value.lifecycle === 'open' || value.lifecycle === 'resolved') &&
     typeof value.original_revision === 'string' && typeof value.current_revision === 'string' &&
+    typeof value.created_at === 'string' && typeof value.updated_at === 'string' &&
+    (value.replies === undefined || (Array.isArray(value.replies) && value.replies.every(validReply))) &&
     validTarget(value.original_target) && validTarget(value.current_target)
 }
 
-function validSnapshot(value: unknown): value is Snapshot {
+function validSnapshot(value: unknown): value is Omit<Snapshot, 'threads'> & { threads: SnapshotThread[] } {
   return isRecord(value) && typeof value.review === 'string' && typeof value.revision === 'string' &&
     typeof value.preview === 'string' && value.preview.startsWith('/preview/') &&
     typeof value.version === 'number' && Number.isSafeInteger(value.version) &&
@@ -64,8 +77,10 @@ export function useReview(onObserve: (data: unknown) => void) {
     if (!response.ok) throw Error()
     const next: unknown = await response.json()
     if (!validSnapshot(next)) throw Error()
-    setReview(previous => previous && previous.version > next.version ? previous : next)
+    const snapshot: Snapshot = { ...next, threads: next.threads.map(thread => ({ ...thread, replies: thread.replies ?? [] })) }
+    setReview(previous => previous && previous.version > snapshot.version ? previous : snapshot)
     setConnection('')
+    return snapshot
   }, [])
 
   useEffect(() => {
