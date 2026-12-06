@@ -1,6 +1,6 @@
 # Local review requirements
 
-This is the first Scena delivery. An author should be able to make an artifact with their coding agent, leave feedback where it belongs, and verify the agent’s edit in the same review. The author should still have a useful file when they close Scena. [Vision](../../product/VISION.md) · [Roadmap](../../product/ROADMAP.md)
+This is the first Scena delivery. An author should be able to make an artifact with their coding agent, leave feedback where it belongs, and verify the agent’s edit in the same review. The author should still have a useful file when they close Scena. [Vision](../../product/vision.md) · [Roadmap](../../product/roadmap.md)
 
 ## Who we’re building for
 
@@ -32,7 +32,7 @@ For the first install test, plan around Codex CLI on Linux. The skill format sta
 | LR-08 | Keep the review surface separate | The HTML executes inside an isolated preview. Review UI, credentials, and writes stay in the shell. Changes in content and appearance inside the artifact leave the shell usable. |
 | LR-09 | Apply Linen on desktop and phone | Floating Browse, Inspect, and Threads actions stay easy to reach. Opening the thread panel leaves room to see the selection. A dark simulator and a light document keep their own appearance. |
 
-The supported profile gives reviewers access to rendered elements and text exposed in the preview document. Canvas, images, video, and separate frames are selectable as elements. Finer selection inside those surfaces can use a later integration. [Inspect behavior and coverage](../../product/REVIEW_UI.md)
+The supported profile gives reviewers access to rendered elements and text exposed in the preview document. Canvas, images, video, and separate frames are selectable as elements. Finer selection inside those surfaces can use a later integration. [Inspect behavior and coverage](../../product/review-ui.md)
 
 ## Two release checks
 

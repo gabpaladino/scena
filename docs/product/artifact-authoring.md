@@ -17,7 +17,7 @@ The examples show the level of finish we want. The skill uses the parts that fit
 
 The copy belongs to the author. The agent can rewrite the entire DOM, styles, script, layout, and content. The local release opens a self-contained HTML document with inline CSS and optional JavaScript. It can also open a hand-written file or HTML exported by the author’s tools.
 
-An authored anchor is an optional promise about one target. Keep its ID when the element moves or its wording changes and it still means the same thing. Use a fresh ID for a different target. Retire IDs when their target goes away. Reviewers can also select ordinary elements and passages of text in Inspect mode. [Selection behavior](REVIEW_UI.md) · [Anchor resolution](../architecture/README.md#comment-anchors)
+An authored anchor is an optional promise about one target. Keep its ID when the element moves or its wording changes and it still means the same thing. Use a fresh ID for a different target. Retire IDs when their target goes away. Reviewers can also select ordinary elements and passages of text in Inspect mode. [Selection behavior](review-ui.md) · [Anchor resolution](../architecture/readme.md#comment-anchors)
 
 ## Portable output
 

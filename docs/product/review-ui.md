@@ -78,7 +78,7 @@ Expose a distinct text-picking action in Inspect so a click meant to lock an ele
 | Canvas, image, video, or nested frame | Pick the containing element. Fine-grained targets inside drawn pixels or a separate document can use an artifact-specific integration later. |
 | Hidden or unmounted content | Show the current state or let the reviewer navigate to the target when the artifact exposes a way to reveal it. |
 
-If an edit moves a target and its evidence still identifies it, keep the thread attached. If the evidence is ambiguous, keep the original label or quote with **Needs review**. If the target disappears, show **Target removed**. A composer that spans a revision change keeps its text and asks the reviewer to pick a target in the current revision. [Selector evidence and resolution](../architecture/README.md#comment-anchors)
+If an edit moves a target and its evidence still identifies it, keep the thread attached. If the evidence is ambiguous, keep the original label or quote with **Needs review**. If the target disappears, show **Target removed**. A composer that spans a revision change keeps its text and asks the reviewer to pick a target in the current revision. [Selector evidence and resolution](../architecture/readme.md#comment-anchors)
 
 ## What we need to verify
 

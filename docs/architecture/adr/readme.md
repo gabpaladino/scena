@@ -1,6 +1,6 @@
 # Architecture decision records
 
-These decisions set the direction for Scena. The [local release design](../../delivery/local-review/DESIGN.md) turns them into implementation boundaries and calls out details the run still needs to choose.
+These decisions set the direction for Scena. The [local release design](../../delivery/local-review/design.md) turns them into implementation boundaries and calls out details the run still needs to choose.
 
 | ADR | Decision |
 | --- | --- |

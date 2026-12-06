@@ -14,4 +14,4 @@ Support Inspect on ordinary visible elements and text. Reuse authored anchor IDs
 
 ## Consequences
 
-Reordering a well-identified target can preserve its thread. Copying a file can start a separate review even with identical bytes. A draft from an older revision keeps its text and asks the reviewer to pick again. Manual reattachment changes the current location while preserving the original reference. [Inspect interaction](../../product/REVIEW_UI.md)
+Reordering a well-identified target can preserve its thread. Copying a file can start a separate review even with identical bytes. A draft from an older revision keeps its text and asks the reviewer to pick again. Manual reattachment changes the current location while preserving the original reference. [Inspect interaction](../../product/review-ui.md)

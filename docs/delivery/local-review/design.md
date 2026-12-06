@@ -1,6 +1,6 @@
 # Local review initial design
 
-We’ll build the first vertical slice from a real install to an agent edit, then extend it to general Inspect. The [requirements](REQUIREMENTS.md) define the complete local release. The [ADRs](../../architecture/adr/README.md) define the shared architecture.
+We’ll build the first vertical slice from a real install to an agent edit, then extend it to general Inspect. The [requirements](requirements.md) define the complete local release. The [ADRs](../../architecture/adr/readme.md) define the shared architecture.
 
 ## Suggested source layout
 
@@ -63,7 +63,7 @@ Expose a way to close or reload an unresponsive preview. Report when a page requ
 
 ## Visual contract
 
-Use Linen for the shell and preserve the artifact’s own styles. Follow the [selection flow and tokens](../../product/REVIEW_UI.md) and the [live mockup](../../architecture/visual/mockups.html) for floating commands and the compact panel. Treat the mockup as interaction evidence for its two fixtures. Use real touch and keyboard tests to settle focus, scrolling, and composer placement.
+Use Linen for the shell and preserve the artifact’s own styles. Follow the [selection flow and tokens](../../product/review-ui.md) and the [live mockup](../../architecture/visual/mockups.html) for floating commands and the compact panel. Treat the mockup as interaction evidence for its two fixtures. Use real touch and keyboard tests to settle focus, scrolling, and composer placement.
 
 ## Work breakdown for the run
 

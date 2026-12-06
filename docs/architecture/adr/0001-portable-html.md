@@ -4,7 +4,7 @@
 
 ## Context
 
-Authors need to keep, copy, and run an artifact outside Scena. The artifact range includes documents, clickable explanations, mockups, and small interactive tools. Standalone HTML and Astro output both worked in the same review preview. [Authoring comparison](../../product/ARTIFACT_AUTHORING.md#portable-output)
+Authors need to keep, copy, and run an artifact outside Scena. The artifact range includes documents, clickable explanations, mockups, and small interactive tools. Standalone HTML and Astro output both worked in the same review preview. [Authoring comparison](../../product/artifact-authoring.md#portable-output)
 
 ## Decision
 
@@ -12,4 +12,4 @@ The first release accepts one self-contained `index.html` with inline CSS and op
 
 ## Consequences
 
-The first file can open offline and travel with a repo. Visual and runtime libraries chosen by the author need to fit the supported output profile. A multi-file bundle can extend the input later with explicit asset rules. The Astro experiment demonstrated one route to portable output and the extra build and asset decisions it brings. [Starter and skill design](../../product/ARTIFACT_AUTHORING.md)
+The first file can open offline and travel with a repo. Visual and runtime libraries chosen by the author need to fit the supported output profile. A multi-file bundle can extend the input later with explicit asset rules. The Astro experiment demonstrated one route to portable output and the extra build and asset decisions it brings. [Starter and skill design](../../product/artifact-authoring.md)

@@ -1,19 +1,19 @@
 # Scena roadmap
 
-The first release should make one review work from start to finish. An author asks their coding agent for a technical proposal, opens it, leaves a comment, and asks the agent to address it. From there, we can bring a peer into the same review and give teams a place to keep reviews online. [Product vision](VISION.md)
+The first release should make one review work from start to finish. An author asks their coding agent for a technical proposal, opens it, leaves a comment, and asks the agent to address it. From there, we can bring a peer into the same review and give teams a place to keep reviews online. [Product vision](vision.md)
 
 ## 1. Review a proposal locally
 
-Ship one Rust binary that runs the CLI and serves the React review UI. Start with two editable HTML starters. Use the interactive starter for the first end-to-end example, then run the same workflow on an artifact the agent wrote without Scena anchors. [Starter and skill design](ARTIFACT_AUTHORING.md)
+Ship one Rust binary that runs the CLI and serves the React review UI. Start with two editable HTML starters. Use the interactive starter for the first end-to-end example, then run the same workflow on an artifact the agent wrote without Scena anchors. [Starter and skill design](artifact-authoring.md)
 
 1. The Scena skill copies a starter into a repo or a temporary folder. The author’s agent edits an ordinary `index.html` with CSS and optional JavaScript.
 2. Scena opens the artifact in a sandboxed browser preview. Start by attaching comments to marked elements. Add Inspect to select ordinary rendered elements and text ranges for the local release. SQLite keeps threads across restarts.
 3. The author asks the agent to address the thread. The CLI returns the comment, the displayed revision, the anchor, and a source hint.
 4. The agent edits the file. The preview updates and leaves the comment panel and any draft in place. A target that moves can keep its thread when its identity carries across the change. An ambiguous or removed target leaves the thread visible with its original context.
 
-This milestone is ready when an author completes that loop on a real proposal using their usual agent, can comment on an unmarked element and a passage, and can copy the resulting HTML and use its main interaction offline. [Review interface](REVIEW_UI.md) · [Architecture](../architecture/README.md)
+This milestone is ready when an author completes that loop on a real proposal using their usual agent, can comment on an unmarked element and a passage, and can copy the resulting HTML and use its main interaction offline. [Review interface](review-ui.md) · [Architecture](../architecture/readme.md)
 
-The local review run is complete. The [implementation record](../delivery/local-review/IMPLEMENTATION.md) covers the installed loop and general Inspect. The [handoff](../../handoff.md) preserves the operator’s feedback for the next UX pass.
+The local review run is complete. The [implementation record](../delivery/local-review/implementation.md) covers the installed loop and general Inspect. The [backlog](../../BACKLOG.md#architecture-tour-comments) preserves the operator’s feedback for the next UX pass.
 
 ## 2. Share one review by link
 

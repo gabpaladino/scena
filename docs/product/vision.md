@@ -29,4 +29,4 @@ That first workflow is ready when the author can:
 
 The first workflow runs on the author's machine. The files and comments stay there. Sharing that same experience with a peer is the next product milestone.
 
-[Scena documentation](../README.md) · [Roadmap](ROADMAP.md)
+[Scena documentation](../readme.md) · [Roadmap](roadmap.md)

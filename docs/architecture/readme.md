@@ -27,7 +27,7 @@ Workspace ------------> Rust review service <----> SQLite
 | Changes | Notify, a short debounce, and SSE | Watch the directory to catch file replacement on save. Tell open reviews about the new revision and let them fetch the current state. |
 | Preview response | HTML rewriting with `lol_html` | Add the browser bridge to the response while preserving the original artifact bytes on disk. |
 
-The local artifact is one self-contained `index.html` with CSS and optional JavaScript. The runtime contract is web output. Authoring tools can produce that output as long as the result runs on its own. [Authoring contract](../product/ARTIFACT_AUTHORING.md)
+The local artifact is one self-contained `index.html` with CSS and optional JavaScript. The runtime contract is web output. Authoring tools can produce that output as long as the result runs on its own. [Authoring contract](../product/artifact-authoring.md)
 
 ## Preview and revision
 
@@ -49,7 +49,7 @@ Store the original target with the thread so we can always show what the reviewe
 | Element picked in Inspect | A DOM locator plus corroborating evidence such as the role, name, text, or containing section. Use the locator as a hint across revisions. |
 | Text range | The selected quote, nearby prefix and suffix, and the containing element or section. Positions can speed up a lookup within a known revision. |
 
-Resolve against the new revision when the preview reloads. A unique authored ID is the strongest hint, backed by the rule that authors and agents keep its meaning. For generic elements and text, only attach to a unique, supported match. Duplicate matches or conflicting context leave the thread visible with its original target and a status that asks for review. A target hidden by current interactive state can remain available when the user opens that part of the artifact. A missing target keeps its thread and context. The local release supports generic target matching and text ranges. [Inspect UX](../product/REVIEW_UI.md) · [W3C selectors](https://www.w3.org/TR/annotation-model/#selectors)
+Resolve against the new revision when the preview reloads. A unique authored ID is the strongest hint, backed by the rule that authors and agents keep its meaning. For generic elements and text, only attach to a unique, supported match. Duplicate matches or conflicting context leave the thread visible with its original target and a status that asks for review. A target hidden by current interactive state can remain available when the user opens that part of the artifact. A missing target keeps its thread and context. The local release supports generic target matching and text ranges. [Inspect UX](../product/review-ui.md) · [W3C selectors](https://www.w3.org/TR/annotation-model/#selectors)
 
 When a submit arrives from an older preview revision, keep the draft and ask the author to select the target in the current version. For agent lookup, return the thread, the original target and revision, the current target status, and enough source context to find it. Use an artifact-relative path where known. A runtime element can have useful visible context even when we have no precise source location.
 
@@ -65,6 +65,6 @@ Treat a review as having one server responsible for its state. The same preview,
 
 ## Evidence and open work
 
-The installed skill and CLI passed a real two-conversation Codex walkthrough. Chromium covered general element and text picking. The implementation record captures the operator review and the remaining Safari device checks. Invite redemption, remote publishing, and team permissions belong to later milestones. [Roadmap](../product/ROADMAP.md)
+The installed skill and CLI passed a real two-conversation Codex walkthrough. Chromium covered general element and text picking. The implementation record captures the operator review and the remaining Safari device checks. Invite redemption, remote publishing, and team permissions belong to later milestones. [Roadmap](../product/roadmap.md)
 
-See the [accepted decisions](adr/README.md) and the [local review implementation](../delivery/local-review/IMPLEMENTATION.md).
+See the [accepted decisions](adr/readme.md) and the [local review implementation](../delivery/local-review/implementation.md).

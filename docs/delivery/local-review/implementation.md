@@ -11,11 +11,11 @@ restarts. The local run closed after the installed workflow, Chromium suite, and
 
 ## Install and use
 
-Run `./package-linux.sh` from the repository root. The command installs locked web dependencies,
+Run `./package.sh` from the repository root. The command installs locked web dependencies,
 builds the shell, and compiles the release binary with `cargo build --locked --release` for the
 native Rust target. It writes `target/scena-0.1.0-linux-x86_64.tar.gz` on the tested host.
 
-The [installation guide](../../../INSTALL.md) ships in the archive. It covers the user-local
+The [installation guide](../../../README.md#install-on-linux) ships in the archive. It covers the user-local
 binary, project skill, shared `SCENA_PROFILE`, and same-machine browser handoff. It also covers
 opening a copied HTML file offline. For authors who want to start from an example, the skill
 includes `assets/document/index.html` and `assets/interactive/index.html`.
@@ -30,7 +30,7 @@ includes `assets/document/index.html` and `assets/interactive/index.html`.
 - The owner-private profile stores reviews separately from their source HTML. An equal-byte copy opens
   a separate review. If the owner restarts, `scena open --review <review-id> --no-browser` issues a fresh
   launcher for the existing review. The source can be unavailable while the retained preview and
-  threads remain accessible. See the [local review design](DESIGN.md) for the review model.
+  threads remain accessible. See the [local review design](design.md) for the review model.
 - The shell stores the original target and revision with each comment. Confirming a replacement
   updates the current attachment. In CLI JSON, `attachment_revision` identifies that attachment,
   and `current_revision` identifies the accepted source. Older anchor-only threads use their
@@ -153,7 +153,7 @@ shell after each open command exited.
 
 We checked the archive against the P2 checksum and installed it outside the checkout. Both
 conversations and all Scena commands reused the absolute mode-0700 profile. The install followed
-the [Linux guide](../../../INSTALL.md), with a disposable bin directory first on `PATH`.
+the [Linux guide](../../../README.md#install-on-linux), with a disposable bin directory first on `PATH`.
 
 ```sh
 archive="$PWD/target/scena-0.1.0-linux-x86_64.tar.gz"
@@ -427,7 +427,11 @@ The P2 archive and its recorded checksum remain available for checkpoint A prove
 
 Marcos opened the architecture tour inside the production review shell over a private Tailscale
 connection, posted six review comments, and accepted closing the local run. The
-[handoff](../../../handoff.md#architecture-tour-comments) preserves the comments and thread IDs.
+[backlog](../../../BACKLOG.md#architecture-tour-comments) preserves the translated comments and thread IDs.
+To reopen the tour, set `SCENA_PROFILE` to the absolute path of
+`~/.local/state/scena/yokai/architecture-demo/profile` and run
+`scena open --review 529946a7-7c60-468c-81ed-4fee892ec480 --no-browser`.
+The completed board and run files are under `closed-local-review.PCNEmYcZ/` in the same state directory.
 The stored comments have element or authored-anchor targets. The operator did not report the
 Safari or iOS version, a native text-handle walkthrough, keyboard coverage, or a fresh artifact
 created by the tester. The automated Chromium results above cover the browser checks we can reproduce.
@@ -437,7 +441,7 @@ Peer invites and team hosting remain future work.
 
 #### Physical iOS Safari regression checklist
 
-Use a private device connection with a disposable profile. Follow the [Linux install guide](../../../INSTALL.md)
+Use a private device connection with a disposable profile. Follow the [Linux install guide](../../../README.md#install-on-linux)
 to install Scena and the skill in a clean QA project. Keep the same private `SCENA_PROFILE`
 for manual launches and the agent. Use the [installed Scena skill workflow](../../../skills/scena/SKILL.md)
 to generate a fresh, self-contained HTML artifact. Ask for a simple interactive control and a
@@ -465,6 +469,6 @@ passage with nested inline text. Open the review the skill returns.
 
 ## Follow-up work
 
-The [handoff](../../../handoff.md) carries the review UX follow-ups. Native Safari selection handles
+The [backlog](../../../BACKLOG.md) tracks the review UX follow-ups. Native Safari selection handles
 and software keyboard behavior need a recorded device regression pass. Public distribution and
 collaboration follow the local delivery.
