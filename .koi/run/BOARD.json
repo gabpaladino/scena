@@ -4,7 +4,7 @@
     {
       "id": "P0",
       "title": "Complete the local runtime and isolated preview",
-      "status": "building",
+      "status": "done",
       "description": "Goal: open a portable artifact through the Rust executable and serve the compiled React shell and isolated preview from one owner process.\n\nRead CONTEXT, the local design sections on commands and preview, and ADRs 0001–0003 and 0005. Keep the production path in src/ and web/. Embed the built web assets. Implement open, serve, and stop with private loopback session discovery, concurrent start coordination, stale-record recovery, and a URL that works when browser launch is unavailable. Accept a compatible HTML file or folder index. Apply the portable profile, safe preview response, bridge envelope bounds, and visible failure handling. Keep the source bytes untouched.\n\nAcceptance: run the repository gate and add Rust integration tests that execute the real entry points, fetch embedded assets and the isolated preview, and verify concurrent start and reuse, stale discovery, and explicit stop. Test accepted inline HTML/JS/SVG and oversize or unsupported input. Verify the preview policy, owner request admission, and invalid bridge envelope rejection. Record a manual or automated browser smoke of Browse with an active artifact before handing off. Persisted reviews, comment workflow, and the install package follow in P1 and P2.",
       "yokai": {
         "model-tier": "high",
