@@ -8,7 +8,7 @@ description: Test Scena review flows in a real browser. Use for reproducing a UI
 ## Start a run
 
 Use only Playwright MCP for browser checks. If the tools are unavailable, stop
-and tell the user that QA is blocked. If MCP cannot open the launcher or run a
+and tell the user that QA is blocked. If MCP cannot open the review or run a
 check, stop the browser run, clean up, and report the error and unverified steps.
 
 Run from the repository root. Build the web assets and the local binary once,
@@ -43,11 +43,31 @@ SCENA_PROFILE="$qa_run/profile" ./target/debug/scena open "$qa_run/artifacts/pro
 
 ## Test in the browser
 
-Use Playwright MCP on the same host and account as Scena. With `browser_tabs`,
-create a new tab in a named `isolatedContext` and open the printed `file://`
-launcher. Give each run its own context name. Use page snapshots to
-find controls and click, type, or select text as a reviewer would. Check the
-visible result after each step. Use the review shell to post and reveal comments.
+Use Playwright MCP on the same host and account as Scena. Open the authorized
+HTTP review URL on `127.0.0.1`. To get it, read the redirect destination from the
+private launcher that `scena open` just printed for this run. Set `launcher_url`
+to that `file://` URL and capture the command output privately.
+
+```sh
+review_url=$(node --input-type=module - "$launcher_url" <<'NODE'
+import { readFileSync } from 'node:fs'
+
+const launcher = readFileSync(new URL(process.argv[2]), 'utf8')
+const url = launcher.match(/location\.replace\("(http:\/\/127\.0\.0\.1:\d+\/reviews\/[a-f0-9-]+#[a-f0-9]{64})"\)/)?.[1]
+if (!url) throw new Error('The launcher has no authorized HTTP review URL')
+process.stdout.write(url)
+NODE
+)
+```
+
+Pass the captured URL directly to Playwright MCP `browser_tabs` with
+`action: "new"` and a unique `isolatedContext` for this run. The fragment grants
+write access to this review. Redact it from tool output and reports. Wait for
+the preview status to show **Ready** before interacting.
+
+Use page snapshots to find controls and click, type, or select text as a
+reviewer would. Check the visible result after each step. Use the review shell
+to post and reveal comments.
 For live revision checks, save an edit to the source HTML and watch the UI
 update. For a first-use or persistence check, distinguish a fresh browser
 context from reopening in the same context.

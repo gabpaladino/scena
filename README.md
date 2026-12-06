@@ -83,9 +83,9 @@ follow the selection.
 ## QA in this checkout
 
 Use [`$scena-qa`](.agents/skills/scena-qa/SKILL.md) from the repository root to
-generate an artifact and test it with Playwright MCP. [`$scena`](.agents/skills/scena/SKILL.md)
-is already available as a project skill. The package uses the same skill through
-the `skills/scena` symlink.
+generate an artifact and open its authorized HTTP review URL in Playwright MCP.
+[`$scena`](.agents/skills/scena/SKILL.md) is already available as a project skill.
+The package uses the same skill through the `skills/scena` symlink.
 
 Scena leaves the source HTML where you created it. It stores review state in
 `SCENA_PROFILE`, or in `$XDG_STATE_HOME/scena` when that variable is an absolute
