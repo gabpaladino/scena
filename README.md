@@ -1,5 +1,7 @@
 # Scena
 
+*Create, review, and own your artifacts with any coding agent.*
+
 Scena lets you review interactive HTML artifacts with your coding agent. Open a page,
 comment on an element or passage, and give the agent the thread reference to work from.
 Your artifact stays a portable file you can open outside Scena.
