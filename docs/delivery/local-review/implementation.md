@@ -15,9 +15,9 @@ Run `./package.sh` from the repository root. The command installs locked web dep
 builds the shell, and compiles the release binary with `cargo build --locked --release` for the
 native Rust target. It writes `target/scena-0.1.0-linux-x86_64.tar.gz` on the tested host.
 
-The [installation guide](../../../README.md#install-or-update) ships in the archive. It covers the user-local
-binary, project skill, shared `SCENA_PROFILE`, and same-machine browser handoff. It also covers
-opening a copied HTML file offline. For authors who want to start from an example, the skill
+The archive includes the public README. The [installation guide](../../misc/howto-install.md)
+covers binary and skill installation. The [local review guide](../../misc/howto-local-review.md)
+covers shared `SCENA_PROFILE`, same-machine browser handoff, and opening a copied HTML file offline. For authors who want to start from an example, the skill
 includes `assets/document/index.html` and `assets/interactive/index.html`.
 
 ## Implementation decisions
@@ -144,7 +144,7 @@ Chromium and ChromeDriver used the host test environment. The harness opened the
 
 We checked the archive against the P2 checksum and installed it outside the checkout. Both
 conversations and all Scena commands reused the absolute mode-0700 profile. The install followed
-the [Linux guide](../../../README.md#install-or-update), with a disposable bin directory first on `PATH`.
+the archive installation procedure recorded below, with a disposable bin directory first on `PATH`.
 
 ```sh
 archive="$PWD/target/scena-0.1.0-linux-x86_64.tar.gz"
@@ -455,7 +455,7 @@ Thread `377fdbd4-8117-4040-8824-40806e107aa5`
 
 #### Physical iOS Safari regression checklist
 
-Use a private device connection with a disposable profile. Follow the [Linux install guide](../../../README.md#install-or-update)
+Use a private device connection with a disposable profile. Follow the [installation guide](../../misc/howto-install.md)
 to install Scena and the skill in a clean QA project. Keep the same private `SCENA_PROFILE`
 for manual launches and the agent. Use the [installed Scena skill workflow](../../../skills/scena/SKILL.md)
 to generate a fresh, self-contained HTML artifact. Ask for a simple interactive control and a
@@ -490,8 +490,9 @@ collaboration follow the local delivery.
 
 ## Source installer verification
 
-`install.sh` installs or updates from the public repository. It builds the browser
-interface and native release binary, then installs the global Scena skill and binary.
+The initial `install.sh` installed or updated the global Scena skill and binary together
+from the public repository. It built the browser interface and native release binary.
+The skill is now optional through `--with-skill`; the default installs only the binary.
 Linux and macOS support x86-64 and ARM64. Native macOS and ARM64 verification remains pending.
 The Linux archive command remains available for manual packaging.
 
@@ -507,3 +508,22 @@ Verified on Linux x86-64 with Node.js 26.8.1 and Rust 1.98.1:
 
 The macOS source reader uses `F_GETPATH` through Rustix rather than Linux `/proc`.
 The inotify watch-count test runs only on Linux; the FIFO test uses `mkfifo` on both systems.
+
+
+### Optional skill installation and public documentation
+
+The README now covers experimental status, installation, and first use. Operational
+instructions live in `docs/misc/howto-*.md`, with task routing in `AGENTS.md`.
+
+Verified on Linux x86-64 with the revised installer, using the documented
+`bash -s -- --with-skill` argument convention and isolated destinations:
+
+- Binary-only installation succeeds and leaves a manager-owned skill symlink and its contents untouched.
+- `--with-skill` refuses that symlink before installation.
+- `--with-skill` installs the binary, skill, and both HTML starters.
+- Repeating `--with-skill` removes obsolete Scena skill files and preserves unrelated skills.
+- `npx skills add vmarcosp/scena --skill scena --agent codex --yes` installs only the Scena skill in an isolated project.
+- Shell syntax, installer help, invalid arguments, and relative Markdown link targets pass checks.
+
+The initial full Rust test results above still apply; this change updates the installer
+and documentation without changing the runtime.

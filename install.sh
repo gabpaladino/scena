@@ -12,24 +12,32 @@ info() { printf '  %s%s%s\n' "$cyan" "$*" "$reset"; }
 fail() { printf '\n  %sError:%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
 usage() {
   cat <<'HELP'
-Usage: bash install.sh [--help]
+Usage: bash install.sh [--with-skill] [--help]
 
 Install or update Scena from the latest main branch, built on this machine.
+Installs the binary only by default.
 Requires Git, Rust (stable), Node.js (22.12+), npm, and a C toolchain.
+
+Options:
+  --with-skill     Also install or update the global Scena skill
+  -h, --help       Show this help
 
 Environment:
   SCENA_BIN_DIR     Binary destination (default: ~/.local/bin)
-  SCENA_SKILLS_DIR  Skills parent directory (default: ~/.agents/skills)
+  SCENA_SKILLS_DIR  Skills parent directory for --with-skill (default: ~/.agents/skills)
   SCENA_REF         Git branch or tag (default: main)
   NO_COLOR         Disable colors
 HELP
 }
-case ${1:-} in
-  --help|-h) usage; exit 0 ;;
-  '') ;;
-  *) usage >&2; exit 1 ;;
-esac
-[[ $# -le 1 ]] || fail 'Unexpected arguments. Use --help.'
+with_skill=false
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --with-skill) with_skill=true ;;
+    --help|-h) usage; exit 0 ;;
+    *) fail "Unknown argument: $1. Use --help." ;;
+  esac
+  shift
+done
 
 printf '\n  %sScena%s\n  Build locally. Review anywhere.\n\n' "$bold" "$reset"
 case $(uname -s) in
@@ -50,8 +58,11 @@ node -e 'const [major, minor] = process.versions.node.split(".").map(Number); pr
 bin_dir=${SCENA_BIN_DIR:-"$HOME/.local/bin"}
 skills_dir=${SCENA_SKILLS_DIR:-"$HOME/.agents/skills"}
 ref=${SCENA_REF:-main}
-[[ $bin_dir = /* && $skills_dir = /* ]] || fail 'Installation directories must be absolute paths.'
-[[ ! -L "$skills_dir/scena" ]] || fail "Skill destination is a symlink: $skills_dir/scena. Choose SCENA_SKILLS_DIR."
+[[ $bin_dir = /* ]] || fail 'SCENA_BIN_DIR must be an absolute path.'
+if $with_skill; then
+  [[ $skills_dir = /* ]] || fail 'SCENA_SKILLS_DIR must be an absolute path.'
+  [[ ! -L "$skills_dir/scena" ]] || fail "Skill destination is a symlink: $skills_dir/scena. Update it through its skill manager or choose SCENA_SKILLS_DIR."
+fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/scena-install.XXXXXXXX")
 binary_stage=''
 skill_stage=''
@@ -83,21 +94,33 @@ export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/scena/target"
 run 'Compile native binary (first build can take a few minutes)' cargo build --manifest-path "$work/source/Cargo.toml" --locked --release
 run 'Check binary' "$CARGO_TARGET_DIR/release/scena" --version
 
-mkdir -p "$bin_dir" "$skills_dir"
+mkdir -p "$bin_dir"
 binary_stage=$(mktemp "$bin_dir/.scena.XXXXXXXX")
 install -m 755 "$CARGO_TARGET_DIR/release/scena" "$binary_stage"
-skill_stage=$(mktemp -d "$skills_dir/.scena.XXXXXXXX")
-cp -R "$work/source/.agents/skills/scena/." "$skill_stage/"
-# Stage complete assets before replacing the existing skill and executable.
-rm -rf -- "$skills_dir/scena"
-mv -- "$skill_stage" "$skills_dir/scena"
-skill_stage=''
+if $with_skill; then
+  mkdir -p "$skills_dir"
+  skill_stage=$(mktemp -d "$skills_dir/.scena.XXXXXXXX")
+  cp -R "$work/source/.agents/skills/scena/." "$skill_stage/"
+  # Stage complete assets before replacing the existing skill and executable.
+  rm -rf -- "$skills_dir/scena"
+  mv -- "$skill_stage" "$skills_dir/scena"
+  skill_stage=''
+fi
 mv -f -- "$binary_stage" "$bin_dir/scena"
 binary_stage=''
 printf '\n  %sInstalled %s%s\n' "$green" "$("$bin_dir/scena" --version)" "$reset"
-printf '  Binary  %s\n  Skill   %s/scena\n\n' "$bin_dir/scena" "$skills_dir"
+printf '  Binary  %s\n' "$bin_dir/scena"
+if $with_skill; then
+  printf '  Skill   %s/scena\n' "$skills_dir"
+else
+  printf '\n  Install the skill separately:\n    npx skills add vmarcosp/scena --skill scena\n'
+fi
+printf '\n'
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
   *) printf '  Add this to your shell profile:\n    export PATH=%q:"$PATH"\n\n' "$bin_dir" ;;
 esac
-printf '  Restart your agent to load the skill.\n  Run this installer again to update.\n\n'
+if $with_skill; then
+  printf '  Restart your agent to load the skill.\n'
+fi
+printf '  Run this installer again with the same options to update.\n\n'
