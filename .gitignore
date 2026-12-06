@@ -1,3 +1,16 @@
 /target/
 /web/dist/
 /web/node_modules/
+
+# Local Yokai driver output
+/.koi/*.jsonl
+/.koi/RECOVERY.md
+/.koi/saves/
+/.koi/live-session.json
+/.koi/session-reuse/
+/.koi/run/*.jsonl
+/.koi/run/FEEDBACK.md
+/.koi/run/RECOVERY.md
+/.koi/run/saves/
+/.koi/run/live-session.json
+/.koi/run/session-reuse/

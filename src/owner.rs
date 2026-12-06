@@ -1,0 +1,182 @@
+use anyhow::{Context, Result, bail, ensure};
+use axum::{
+    body::Bytes,
+    http::{Method, Request},
+};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper_util::rt::TokioIo;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    env,
+    fs::{self, DirBuilder, File, OpenOptions},
+    io::Write,
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::Duration,
+};
+use tokio::{
+    net::TcpStream,
+    time::{sleep, timeout},
+};
+use uuid::Uuid;
+
+pub fn profile() -> Result<PathBuf> {
+    let base = env::var_os("SCENA_PROFILE")
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("XDG_RUNTIME_DIR")
+                .or_else(|| env::var_os("XDG_STATE_HOME"))
+                .map(PathBuf::from)
+                .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
+                .map(|p| p.join("scena"))
+        })
+        .context("set SCENA_PROFILE to a private directory")?;
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&base)?;
+    let info = base.symlink_metadata()?;
+    ensure!(
+        info.is_dir()
+            && info.mode() & 0o077 == 0
+            && info.uid() == rustix::process::geteuid().as_raw(),
+        "Scena profile must be an owner-only directory (mode 0700)"
+    );
+    Ok(base.canonicalize()?)
+}
+
+pub fn lock_file(profile: &Path, name: &str) -> Result<File> {
+    Ok(OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(profile.join(name))?)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Owner {
+    pub port: u16,
+    pub token: String,
+}
+
+impl Owner {
+    pub fn host(&self) -> String {
+        format!("127.0.0.1:{}", self.port)
+    }
+    pub fn proof(&self, nonce: &str) -> String {
+        format!(
+            "{:x}",
+            Sha256::digest(format!("scena-owner/{nonce}/{}", self.token))
+        )
+    }
+    pub fn publish(&self, profile: &Path) -> Result<()> {
+        let mut tmp = tempfile::NamedTempFile::new_in(profile)?;
+        serde_json::to_writer(&mut tmp, self)?;
+        tmp.flush()?;
+        tmp.persist(profile.join("owner.json"))?;
+        Ok(())
+    }
+    async fn verified_connection(
+        &self,
+    ) -> Result<hyper::client::conn::http1::SendRequest<Full<Bytes>>> {
+        let stream = TcpStream::connect(self.host()).await?;
+        let (mut tx, connection) =
+            hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
+        tokio::spawn(connection);
+        let nonce = Uuid::new_v4().to_string();
+        let req = Request::builder()
+            .uri(format!("/owner/identity/{nonce}"))
+            .header("Host", self.host())
+            .body(Full::new(Bytes::new()))?;
+        let answer = response_text(tx.send_request(req).await?).await?;
+        ensure!(
+            answer == self.proof(&nonce),
+            "discovered listener failed owner verification"
+        );
+        Ok(tx)
+    }
+    pub async fn operation(&self, name: &str, body: &str) -> Result<String> {
+        timeout(Duration::from_secs(10), async {
+            let mut tx = self.verified_connection().await?;
+            let req = Request::builder()
+                .method(Method::POST)
+                .uri(format!("/owner/{name}"))
+                .header("Host", self.host())
+                .header("Authorization", format!("Bearer {}", self.token))
+                .body(Full::new(Bytes::copy_from_slice(body.as_bytes())))?;
+            response_text(tx.send_request(req).await?).await
+        })
+        .await?
+    }
+}
+
+async fn response_text(res: hyper::Response<hyper::body::Incoming>) -> Result<String> {
+    let status = res.status();
+    let bytes = Limited::new(res.into_body(), 65536)
+        .collect()
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?
+        .to_bytes();
+    let text = String::from_utf8(bytes.to_vec())?;
+    ensure!(status.is_success(), "{status}: {text}");
+    Ok(text)
+}
+
+fn read(profile: &Path) -> Option<Owner> {
+    serde_json::from_slice(&fs::read(profile.join("owner.json")).ok()?).ok()
+}
+
+async fn discover(profile: &Path) -> Option<Owner> {
+    let owner = read(profile)?;
+    timeout(Duration::from_millis(750), owner.verified_connection())
+        .await
+        .ok()?
+        .ok()?;
+    Some(owner)
+}
+
+pub async fn start(profile: &Path) -> Result<Owner> {
+    let lock = lock_file(profile, "start.lock")?;
+    lock.lock()?;
+    if let Some(owner) = discover(profile).await {
+        return Ok(owner);
+    }
+    // The service holds owner.lock through record cleanup, including foreground starts.
+    let mut child = Command::new(env::current_exe()?)
+        .env("SCENA_DETACH", "1")
+        .arg("serve")
+        .env("SCENA_PROFILE", profile)
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    for _ in 0..200 {
+        if let Some(owner) = discover(profile).await {
+            return Ok(owner);
+        }
+        if let Some(status) = child.try_wait()? {
+            bail!("owner startup failed ({status})");
+        }
+        sleep(Duration::from_millis(25)).await;
+    }
+    bail!("owner startup timed out")
+}
+
+pub async fn stop(profile: &Path) -> Result<()> {
+    let lock = lock_file(profile, "start.lock")?;
+    lock.lock()?;
+    let owner = discover(profile).await.context("no verified local owner")?;
+    owner.operation("stop", "").await?;
+    for _ in 0..200 {
+        if read(profile).is_none_or(|r| r.token != owner.token) {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(25)).await;
+    }
+    bail!("owner shutdown timed out")
+}

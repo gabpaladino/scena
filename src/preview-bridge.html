@@ -1,0 +1,15 @@
+<script>
+(() => {
+  const generation = new URLSearchParams(location.search).get('generation')
+  const send = message => parent.postMessage(JSON.stringify({ generation, ...message }), '*')
+  let blocked = false
+  addEventListener('securitypolicyviolation', event => {
+    if (blocked || event.disposition !== 'enforce' || !event.blockedURI) return
+    blocked = true
+    send({ type: 'blocked', resource: event.blockedURI.slice(0, 180) })
+  })
+  addEventListener('DOMContentLoaded', () => {
+    if (!blocked) send({ type: 'ready' })
+  }, { once: true })
+})()
+</script>
