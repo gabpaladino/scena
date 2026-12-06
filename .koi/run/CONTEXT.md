@@ -105,6 +105,7 @@ Record checkpoint A from the real Codex CLI and browser flow. The orchestrator o
 
 - **Branch** Run work on `run/local-review`.
 - **Push policy** Keep commits local. Do not push.
+- **Iteration limit** Allow at most two Build iterations per phase across all invocations. Count any started iteration, including interrupted attempts. After two, stop and report the findings. Resuming the driver does not reset the phase budget.
 - **Human approval** Continue from A after the orchestrator verifies real Codex CLI and browser evidence. Pause at B for the tester’s device result and approval.
 - **Scope** Keep the initial documentation and POCs as evidence. Update the owning document when implementation changes an accepted decision.
 - **Review state** Treat board state changes written by Yokai as workflow metadata. Seal only once product checks and blocking review findings assigned to the phase are resolved. Record any transferred finding against the receiving phase and its acceptance.
