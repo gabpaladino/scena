@@ -1,6 +1,6 @@
 ---
 name: scena
-description: Author and revise standalone HTML artifacts for local review in Scena. Use when the author asks for a Scena review, a portable HTML memo or simulator for Scena, or work on a Scena thread reference.
+description: Author and revise standalone HTML artifacts and open their Scena review preview in the browser. Use when the author asks for a Scena review, a portable HTML memo or simulator for Scena, or work on a Scena thread reference.
 ---
 
 # Scena
@@ -19,10 +19,19 @@ Use native controls and test the main interaction from a copied file with the br
 For an optional review anchor, give the target a unique `id` and `data-scena-anchor`.
 Keep the ID across revisions while it refers to the same target.
 
-Run `scena open <path> --no-browser` with the author's profile.
-Return the source path, printed `file://` URL, and review ID to the author.
-Open the URL in a browser on the same machine and under the same local account.
-If the launcher goes stale, run `scena open --review <review-id> --no-browser` and use the new URL.
+Open the artifact's Scena review preview in the browser by default. Do this before handing back the result.
+Run `scena open <path>` with the author's profile to launch the desktop browser.
+The printed `file://` URL is a private launcher that redirects to the served Scena review, not the source HTML.
+
+When using a browser tool, run `scena open <path> --no-browser` to avoid a second desktop tab.
+Then follow [Open the served review in a browser tool](references/browser-preview.md).
+Use the same machine and local account as Scena. Check that the review reaches **Ready** when browser tools are available.
+Use `--no-browser` without opening a browser only when the author asks for it or the environment cannot open one.
+If opening fails, report the failure and the unverified preview. Returning a link alone does not complete the browser step.
+
+Return the source path, printed launcher URL, review ID, and browser verification result to the author.
+If the launcher goes stale, run `scena open --review <review-id>` to reopen it.
+For a browser tool, add `--no-browser` and read the new launcher.
 
 ## Work from a thread reference
 

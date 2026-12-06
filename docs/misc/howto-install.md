@@ -49,7 +49,8 @@ to speed up later builds. It removes its temporary source checkout after each ru
 ## Update
 
 Stop running reviews with `scena stop`, then repeat your installation command.
-Use the same options and destination overrides. Reopen reviews after updating.
+Use the same options and destination overrides. Reopen reviews after updating with `scena open --review REVIEW_ID`.
+The command launches the desktop browser by default.
 The installer keeps review state in place. Without `--with-skill`, update the skill
 separately through its manager. Existing installs from before this option keep their
 skill when updated without the flag.

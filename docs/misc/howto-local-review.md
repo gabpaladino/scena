@@ -26,19 +26,27 @@ Open your file or copy the installed interactive starter.
 ```sh
 # For a skill installed with install.sh --with-skill:
 cp "$HOME/.agents/skills/scena/assets/interactive/index.html" ./proposal.html
-scena open ./proposal.html --no-browser
+scena open ./proposal.html
 ```
 
-Open the printed `file://` URL on the same machine under the same account. The private launcher
-connects the browser to Scena on loopback. The owner process stays available after the command or
-agent turn exits. Keep the launcher and its contents private.
+The agent opens the Scena review preview in the browser before returning the artifact.
+`scena open` launches the desktop browser by default. Use `--no-browser` to suppress
+that launch when opening the review through a browser tool or when you only need a link.
+`SCENA_NO_BROWSER` also suppresses the desktop launch when set.
+
+The printed `file://` URL points to a private launcher. It connects the browser to
+Scena on loopback on the same machine under the same account. Browser tools that
+reject `file://` URLs can open the authorized HTTP destination using the
+[agent browser instructions](../../.agents/skills/scena/references/browser-preview.md).
+Keep the HTTP URL fragment private; it grants write access to the review.
+The owner process stays available after the command or agent turn exits. Keep the launcher and its contents private.
 
 The review ID identifies the review. Send Codex the full `<review>/<thread>` reference copied
 from a thread when you want it to address a comment. The review ID alone can recover the launcher
 after a restart. Run the following with the same profile, replacing `REVIEW_ID` with the saved ID.
 
 ```sh
-scena open --review REVIEW_ID --no-browser
+scena open --review REVIEW_ID
 ```
 
 To check portability, copy `proposal.html` to a different directory. Run `scena stop` with the

@@ -153,13 +153,28 @@ fn detached_handoff_and_delivery() {
         .unwrap();
     assert!(String::from_utf8_lossy(&failed_launch.stderr).contains("Browser launch failed"));
     assert_eq!(url(failed_launch), (host.clone(), path.clone()));
-    let launcher = p.dir.path().join("xdg-open");
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let launcher = p.dir.path().join(opener);
     fs::write(
         &launcher,
         "#!/bin/sh\n[ \"$#\" = 1 ] && [ -f \"$1\" ] && printf '%s' \"$1\" > launcher-path\n",
     )
     .unwrap();
     fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700)).unwrap();
+    let suppressed = p
+        .cmd()
+        .env_remove("SCENA_NO_BROWSER")
+        .env("PATH", p.dir.path())
+        .args(["open", "--no-browser"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(url(suppressed), (host.clone(), path.clone()));
+    assert!(!p.dir.path().join("launcher-path").exists());
     let launch = p
         .cmd()
         .env_remove("SCENA_NO_BROWSER")

@@ -38,11 +38,12 @@ Restart your agent after installing the skill. Ask it to use the Scena skill to
 create or review an artifact. You can also open an existing file:
 
 ```sh
-scena open ./proposal.html --no-browser
+scena open ./proposal.html
 ```
 
-Open the printed URL in a browser on the same machine. Leave comments, then give
-your agent the full `review/thread` reference copied from a thread.
+The agent opens the Scena review preview in the browser by default. The command
+also launches your desktop browser. Use `--no-browser` when you need only the launcher link.
+Leave comments, then give your agent the full `review/thread` reference copied from a thread.
 
 [Installation options](docs/misc/howto-install.md) ·
 [Local review guide](docs/misc/howto-local-review.md) ·

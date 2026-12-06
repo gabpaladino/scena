@@ -34,7 +34,7 @@ The skill’s main instructions should fit on a short read. They should help an 
 3. **Choose a visual direction from the subject.** Decide what the reader sees first, how they move through it, and where emphasis belongs. Use the author’s style and constraints when supplied. Treat the starter’s type and color variables as editable defaults.
 4. **Make it work.** Use real data where available and label assumptions or fixtures. Give each control a result the reader can see. Use native controls where they fit, and include keyboard, touch, and reduced-motion behavior as needed.
 5. **Check the artifact as a reader.** Open it, check phone and desktop widths, exercise the main interaction, and reopen a copy outside Scena. Use a screenshot or rendered inspection for visual review where the environment supports it. When revising from a thread, check the edited passage or element in the live review.
-6. **Hand back the result.** Give the author the preview, a path to the file, and the thread or target addressed when relevant. The author decides what to do with review feedback.
+6. **Open and hand back the result.** Open the Scena review preview in the browser by default. Check for **Ready** when browser tools are available. Give the author the launcher link, review ID, path to the file, and browser verification result. Include the thread or target addressed when relevant. The author decides what to do with review feedback.
 
 ## What the skill loads on demand
 

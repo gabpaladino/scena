@@ -29,6 +29,7 @@ enum Operation {
         file_or_folder: Option<PathBuf>,
         #[arg(long)]
         review: Option<Uuid>,
+        /// Print the private launcher link without launching the desktop browser.
         #[arg(long)]
         no_browser: bool,
     },
@@ -170,7 +171,12 @@ async fn main() -> Result<()> {
             println!("Review {id}\n{browser_url}\nSource {display}");
             std::io::stdout().flush()?;
             if !no_browser && std::env::var_os("SCENA_NO_BROWSER").is_none() {
-                let result = Command::new("xdg-open")
+                let opener = if cfg!(target_os = "macos") {
+                    "open"
+                } else {
+                    "xdg-open"
+                };
+                let result = Command::new(opener)
                     .arg(&handoff)
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
