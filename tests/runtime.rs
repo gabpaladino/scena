@@ -957,14 +957,11 @@ fn fifo_replacement_retains_revision_and_regular_save_recovers() {
     let (host, review) = url(p.open(&source));
     let original = snapshot(&host, &review);
     let replacement = source.with_extension("tmp");
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
-        &replacement,
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::RUSR,
-        0,
-    )
-    .unwrap();
+    assert!(Command::new("mkfifo")
+        .arg(&replacement)
+        .status()
+        .unwrap()
+        .success());
     fs::rename(&replacement, &source).unwrap();
     let retained = wait_snapshot(&host, &review, |s| s["source_status"] == "unavailable");
     assert_eq!(retained["revision"], original["revision"]);
