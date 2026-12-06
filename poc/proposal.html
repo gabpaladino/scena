@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Service migration</title>
+  <style>
+    body { font: 16px system-ui; margin: 2rem; }
+    button[aria-pressed="true"] { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Service migration</h1>
+  <nav aria-label="Migration steps">
+    <button id="replicate" data-scena-anchor data-step="replication" aria-pressed="true">1. Replicate</button>
+    <button id="cutover" data-scena-anchor data-step="switch" aria-pressed="false">2. Cut over</button>
+  </nav>
+  <section id="replication">Replicate traffic to the new service.</section>
+  <section id="switch" hidden>Route new traffic to the replacement service.</section>
+  <script>
+    const steps = [...document.querySelectorAll('[data-step]')];
+    for (const step of steps) {
+      step.addEventListener('click', () => {
+        for (const candidate of steps) {
+          const active = candidate === step;
+          candidate.setAttribute('aria-pressed', active);
+          document.getElementById(candidate.dataset.step).hidden = !active;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

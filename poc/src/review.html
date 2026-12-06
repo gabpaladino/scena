@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Scena review prototype</title>
+  <style>
+    body { font: 16px system-ui; margin: 2rem; }
+    main { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+    iframe { width: 100%; height: 26rem; border: 1px solid #aaa; }
+    textarea { display: block; width: 100%; margin: .5rem 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <iframe title="Proposal preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+    <aside>
+      <h1>Review</h1>
+      <button id="pick">Pick a step</button>
+      <p id="target" aria-live="polite"></p>
+      <form>
+        <label for="comment">Comment</label>
+        <textarea id="comment" required maxlength="1024"></textarea>
+        <button id="save" disabled>Save comment</button>
+      </form>
+      <p id="error" role="status"></p>
+      <ul id="threads" aria-label="Threads"></ul>
+    </aside>
+  </main>
+  <script src="/review.js"></script>
+</body>
+</html>

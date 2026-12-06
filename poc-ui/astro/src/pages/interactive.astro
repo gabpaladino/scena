@@ -1,0 +1,176 @@
+---
+import ArtifactLayout from "../layouts/ArtifactLayout.astro";
+import "../styles/console.css";
+
+const stages = [
+  { share: 0, id: "rollback", title: "Rollback", detail: "Send all production traffic back to the current service." },
+  { share: 5, id: "canary", title: "Canary", detail: "Check error rate and p95 latency on a small slice of traffic." },
+  { share: 25, id: "expand", title: "Expand", detail: "Raise the share to 25% and verify the gates under load." },
+  { share: 100, id: "cutover", title: "Cutover", detail: "Route all traffic to the new service after the 25% check passes." },
+];
+---
+
+<ArtifactLayout title="Northstar cutover simulator" description="Rehearse the Northstar migration, health gates, and rollback." theme="console">
+  <header class="console-header">
+    <div class="console-wrap console-identity">
+      <strong>Northstar</strong>
+      <span>Migration simulator</span>
+    </div>
+  </header>
+  <main class="console-wrap simulator">
+    <header class="console-intro">
+      <h1>Rehearse the cutover.</h1>
+      <p>Try each rollout stage. Change service health and see what happens to advancement and rollback.</p>
+    </header>
+    <div class="console-grid">
+      <div class="rollout-panel">
+        <section class="flow" id="traffic-path" data-scena-anchor="traffic-path">
+          <div class="panel-heading">
+            <h2>Traffic split</h2>
+            <span id="stage-status" class="signal">Canary</span>
+          </div>
+          <dl class="split">
+            <div class="current"><dt>Current service</dt><dd id="current-share">95%</dd></div>
+            <div class="next"><dt>New service</dt><dd id="new-share">5%</dd></div>
+          </dl>
+          <div class="split-bar" role="img" aria-label="95% to current service, 5% to new service"><span></span></div>
+        </section>
+        <section class="checkpoint-panel" id="checkpoints" data-scena-anchor="checkpoints">
+          <h2>Rollout checkpoints</h2>
+          <ol class="stage-path" aria-label="Inspect a rollout checkpoint">
+            {stages.map(({ share, id, title, detail }) => (
+              <li id={id} data-scena-anchor={id}>
+                <button type="button" class="stage" data-share={share} data-detail={detail} aria-pressed={share === 5 ? "true" : "false"} aria-current={share === 5 ? "step" : undefined}>
+                  <strong>{share}%</strong>
+                  <span>{title}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div class="stage-detail" aria-live="polite" aria-atomic="true">
+            <h3 id="detail-title">5% Canary</h3>
+            <p id="detail-text">Check error rate and p95 latency on a small slice of traffic.</p>
+          </div>
+        </section>
+      </div>
+      <section class="controls" id="health-gates" data-scena-anchor="health-gates">
+        <div class="panel-heading">
+          <h2>Health gates</h2>
+          <span id="health-status" class="signal">Passing</span>
+        </div>
+        <dl class="readings">
+          <div>
+            <dt>Error rate</dt>
+            <dd><output id="error-rate">0.18%</output><span>Limit ≤ 0.5%</span></dd>
+          </div>
+          <div>
+            <dt>p95 latency</dt>
+            <dd><output id="latency">190 ms</output><span>Limit ≤ 250 ms</span></dd>
+          </div>
+        </dl>
+        <fieldset>
+          <legend>Traffic health</legend>
+          <div class="health-options">
+            <label><input type="radio" name="health" value="healthy" checked /> Healthy</label>
+            <label><input type="radio" name="health" value="degraded" /> Degraded</label>
+          </div>
+        </fieldset>
+        <p class="status-message" id="action-message" role="status">Both gates pass. You can move to 25%.</p>
+        <div class="actions">
+          <button type="button" class="primary" id="advance">Advance to 25%</button>
+          <button type="button" class="rollback" id="rollback-action">Roll back to 0%</button>
+        </div>
+      </section>
+    </div>
+    <aside class="pending" id="rollback-owner" data-scena-anchor="rollback-owner">
+      <strong>Open decision</strong>
+      <p>Who can call and execute a production rollback?</p>
+    </aside>
+  </main>
+</ArtifactLayout>
+
+<script is:inline>
+  (() => {
+    const stageButtons = [...document.querySelectorAll(".stage")];
+    const rollout = stageButtons.map((button) => Number(button.dataset.share));
+    const readouts = {
+      healthy: { errors: 0.18, latency: 190 },
+      degraded: { errors: 0.86, latency: 310 },
+    };
+    const errorLimit = 0.5;
+    const latencyLimit = 250;
+    const find = (id) => document.getElementById(id);
+    const advance = find("advance");
+    const rollback = find("rollback-action");
+    const trafficBar = document.querySelector(".split-bar");
+    const healthSelector = document.querySelector(".health-options");
+    let current = 1;
+    let inspected = current;
+    let health = "healthy";
+
+    function render() {
+      const share = rollout[current];
+      const nextShare = rollout[current + 1];
+      const { errors, latency } = readouts[health];
+      const passing = errors <= errorLimit && latency <= latencyLimit;
+      const selected = stageButtons[inspected];
+
+      for (const [index, button] of stageButtons.entries()) {
+        button.setAttribute("aria-pressed", String(index === inspected));
+        if (index === current) button.setAttribute("aria-current", "step");
+        else button.removeAttribute("aria-current");
+      }
+      find("detail-title").textContent = rollout[inspected] + "% " + selected.lastElementChild.textContent;
+      find("detail-text").textContent = selected.dataset.detail;
+      find("stage-status").textContent = stageButtons[current].lastElementChild.textContent;
+      find("current-share").textContent = 100 - share + "%";
+      find("new-share").textContent = share + "%";
+      trafficBar.style.setProperty("--new-share", String(share / 100));
+      trafficBar.setAttribute("aria-label", (100 - share) + "% to current service, " + share + "% to new service");
+
+      find("error-rate").textContent = errors.toFixed(2) + "%";
+      find("latency").textContent = latency + " ms";
+      find("health-gates").dataset.health = passing ? "passing" : "failing";
+      find("health-status").textContent = passing ? "Passing" : "Failing";
+      advance.disabled = !passing || nextShare === undefined;
+      advance.textContent = nextShare === undefined ? "Cutover complete" : "Advance to " + nextShare + "%";
+      rollback.disabled = share === 0;
+
+      let message = "Both gates pass. You can move to " + nextShare + "%.";
+      if (share === 100) message = "Cutover complete. All traffic goes to the new service.";
+      if (share === 0) message = "Rollback complete. All traffic goes to the current service.";
+      if (!passing) {
+        message = share === 0
+          ? "The new service is outside both limits. Keep traffic at 0%."
+          : "Both limits are exceeded. Roll back to 0%.";
+      }
+      find("action-message").textContent = message;
+    }
+
+    stageButtons.forEach((button, index) => {
+      button.addEventListener("click", () => {
+        inspected = index;
+        render();
+      });
+    });
+    healthSelector.addEventListener("change", (event) => {
+      health = event.target.value;
+      render();
+    });
+    advance.addEventListener("click", () => {
+      if (advance.disabled) return;
+      current += 1;
+      inspected = current;
+      render();
+      if (advance.disabled) rollback.focus();
+    });
+    rollback.addEventListener("click", () => {
+      current = 0;
+      inspected = 0;
+      render();
+      if (advance.disabled) healthSelector.querySelector(":checked").focus();
+      else advance.focus();
+    });
+    render();
+  })();
+</script>

@@ -1,0 +1,105 @@
+[data-theme="brief"] {
+  color-scheme: light;
+  --paper: #fbf7ee;
+  --ink: #252316;
+  --quiet: #57503d;
+  --rule: #d7cbb3;
+  --accent: #923a25;
+  --focus: #923a25;
+  --selection: #f0c5ad;
+  --selection-ink: #252316;
+  background: var(--paper);
+  color: var(--ink);
+}
+.publication, .brief {
+  width: min(100% - 3rem, 64rem);
+  margin-inline: auto;
+}
+.publication {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 1.3rem 0 .85rem;
+  border-block-end: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: .85rem;
+}
+.publication .name {
+  text-decoration: none;
+  color: var(--ink);
+  font: bold 1.38rem Georgia, serif;
+}
+.intro {
+  padding-block: clamp(3rem, 7vw, 6rem) 2.5rem;
+  border-block-end: 2px solid var(--ink);
+}
+.intro h1 {
+  font: 400 clamp(3.2rem, 8vw, 5.9rem)/.97 Georgia, serif;
+  letter-spacing: -.037em;
+}
+.intro p {
+  margin-block-start: 1.35rem;
+  max-width: 44rem;
+  font-size: clamp(1.05rem, 2.5vw, 1.34rem);
+  line-height: 1.55;
+  color: var(--quiet);
+}
+.brief-grid {
+  display: grid;
+  grid-template-columns: minmax(9rem, 15%) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 5rem);
+  padding-block: 2rem 4.5rem;
+}
+.brief-grid nav {
+  align-self: start;
+  position: sticky;
+  top: 1.3rem;
+  display: grid;
+  gap: .85rem;
+  padding-block: .44rem;
+  font-size: .875rem;
+  color: var(--quiet);
+}
+.brief-grid nav a { text-decoration-color: var(--rule); }
+.brief-grid nav a:hover { color: var(--accent); text-decoration-color: currentColor; }
+.sections { display: grid; gap: 2.5rem; }
+.sections h2 {
+  font: 400 clamp(1.8rem, 4vw, 2.34rem)/1.12 Georgia, serif;
+  letter-spacing: -.026em;
+  margin-block-end: .72rem;
+}
+.sections p { color: var(--quiet); line-height: 1.55; max-width: 65ch; }
+.checkpoints { list-style: none; margin: 0; padding: 0; }
+.checkpoints li {
+  display: grid;
+  grid-template-columns: minmax(5.15rem, 16%) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  padding-block: .8rem;
+  border-block-end: 1px solid var(--rule);
+}
+.share {
+  color: var(--accent);
+  font: 400 1.85rem/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+}
+.checkpoints h3 { margin: 0 0 .18rem; font-size: 1rem; }
+.gates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .8rem;
+  margin-block: .95rem;
+}
+.gates div { border-block-start: 1px solid var(--rule); padding-block-start: .7rem; }
+.gates dt { color: var(--quiet); font-size: .85rem; }
+.gates dd { font: 400 1.7rem/1.2 Georgia, serif; font-variant-numeric: tabular-nums; }
+.decision { background: #f2dfd0; padding: 1.35rem 1.5rem; }
+.decision h2 { color: var(--accent); }
+@media (max-width: 40rem) {
+  .publication, .brief { width: calc(100% - 2.25rem); }
+  .brief-grid { grid-template-columns: 1fr; gap: 1.5rem; padding-block-start: 1rem; }
+  .brief-grid nav { position: static; display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
+  .title-break { display: none; }
+}
