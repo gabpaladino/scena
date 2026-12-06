@@ -10,7 +10,7 @@ import { ThreadPanel } from '../threads/thread-panel'
 import type { DrawerSize, Filter } from '../threads/thread-panel'
 import { ReviewButton } from '../ui/review-controls'
 import { ReviewToolbar, statusText } from './review-toolbar'
-import { DisplayNameForm, useReviewIdentity } from './review-identity'
+import { DisplayNameDialog, useReviewIdentity } from './review-identity'
 import { canWrite, useReview, writeReview } from './use-review'
 import type { Thread } from './use-review'
 
@@ -37,9 +37,11 @@ export function ReviewApp() {
   const mutation = useRef(false)
   const shell = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
+  const drawerElement = useRef<HTMLElement>(null)
   const inspectButton = useRef<HTMLButtonElement>(null)
   const expandButton = useRef<HTMLButtonElement>(null)
   const threadsButton = useRef<HTMLButtonElement>(null)
+  const optionsButton = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const returnButton = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -141,6 +143,7 @@ export function ReviewApp() {
     const previous = priorView.current
     priorView.current = view
     if (previous === view) return
+    if (drawerElement.current) drawerElement.current.scrollTop = 0
     if (view.page === 'list') {
       if (list.current) list.current.scrollTop = listScroll.current
       const row = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[data-thread-row]') ?? [])
@@ -353,7 +356,7 @@ export function ReviewApp() {
   } : null
 
   function onEscape(event: React.KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented) return
+    if (event.key !== 'Escape' || event.defaultPrevented || showIdentity) return
     if (inspecting) {
       event.preventDefault()
       preview.changeMode('browse', false)
@@ -370,21 +373,21 @@ export function ReviewApp() {
     <div ref={stage} className="relative isolate min-h-0 flex-1">
       <span role="status" data-review-occluder={status === 'Ready' ? undefined : true}
         className={status === 'Ready' ? 'sr-only' :
-          'pointer-events-none absolute top-2 right-2 z-[6] max-w-[calc(100%-16px)] rounded-[6px] bg-panel px-2 py-1 text-xs text-muted shadow-lift [overflow-wrap:anywhere]'}>
+          'pointer-events-none absolute top-2 right-2 z-[6] max-w-[calc(100%-16px)] rounded-surface border border-solid border-border bg-panel px-2 py-1 text-xs text-muted shadow-lift [overflow-wrap:anywhere]'}>
         {status}
       </span>
       <ArtifactPreview src={review?.preview} bridge={preview} threads={numbered} activeThread={selected}
         space={space} showPins={!inspecting && view.page !== 'compose' && view.page !== 'replace'}
         selectionAction={canPick && inspecting && preview.selection ? {
-          label: view.page === 'pick-replacement' ? 'Use selection' : 'Comment', activate: openComment,
+          kind: view.page === 'pick-replacement' ? 'replacement' : 'comment', activate: openComment,
         } : undefined}
         onOpenThread={openThread} onPinLost={focusToolbar} />
-      {showIdentity && <DisplayNameForm name={identity.name}
-        onSave={name => { identity.save(name); focusToolbar() }}
-        onClose={() => { identity.setEditing(false); focusToolbar() }} />}
+      <DisplayNameDialog open={showIdentity} name={identity.name} container={shell}
+        finalFocus={() => optionsButton.current ?? expandButton.current}
+        onSave={identity.save} onClose={() => identity.setEditing(false)} />
       {(view.page === 'reveal' || view.page === 'pick-replacement') && <div
         data-review-occluder data-reveal-boundary
-        className="absolute right-3 bottom-3 z-[4] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-[6px] bg-panel px-1 text-[.8125rem] shadow-lift phone:bottom-16">
+        className="absolute right-3 bottom-3 z-[4] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-surface border border-solid border-border bg-panel px-1 text-[.8125rem] shadow-lift phone:bottom-16">
         {view.page === 'reveal' && preview.attachment && <span role="status" className="px-1.5 text-muted">{preview.attachment}</span>}
         <ReviewButton ref={returnButton} onClick={() => {
           if (view.page === 'reveal') openList()
@@ -395,13 +398,13 @@ export function ReviewApp() {
         }}>{view.page === 'reveal' ? 'Back to inbox' : 'Cancel replacement'}</ReviewButton>
       </div>}
       {(notice || canUndo) && <div data-review-occluder
-        className="absolute top-2 left-1/2 z-[6] flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[6px] bg-panel px-2.5 text-[.8125rem] shadow-lift">
+        className="absolute top-2 left-1/2 z-[6] flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-surface border border-solid border-border bg-panel px-2.5 text-[.8125rem] shadow-lift">
         <span role="status" className="py-2">{notice || (undo?.current === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')}</span>
         {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, undo.version)}>Undo</ReviewButton>}
       </div>}
       <div className="review-dock" data-drawer={drawer} data-expanded={expanded} data-reveal-boundary>
         <ReviewToolbar bridge={preview} expanded={expanded} inspectButton={inspectButton} expandButton={expandButton}
-          threadsButton={threadsButton} drawer={drawer} openCount={numbered.filter(({ thread }) => thread.lifecycle === 'open').length}
+          threadsButton={threadsButton} optionsButton={optionsButton} drawer={drawer} openCount={numbered.filter(({ thread }) => thread.lifecycle === 'open').length}
           canWrite={canWrite} canPick={canPick} hasDraft={canWrite && draftAvailable && view.page !== 'compose'}
           onExpand={() => {
             identity.setEditing(false)
@@ -424,7 +427,7 @@ export function ReviewApp() {
             preview.changeMode('browse', false)
             setView({ page: 'compose' })
           }} />
-        {pane && <ThreadPanel pane={pane} size={size} headingRef={heading} geometry={preview.geometry}
+        {pane && <ThreadPanel pane={pane} size={size} drawerRef={drawerElement} headingRef={heading} geometry={preview.geometry}
           canWrite={canWrite} onBack={goBack} onClose={closeDrawer} onSize={setSize} />}
       </div>
     </div>

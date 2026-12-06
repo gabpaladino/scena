@@ -88,7 +88,7 @@ export function ReplyComposer({ thread, composer }:
   const message = composer.notices[thread]
   const retry = !pending && draft.attempt?.body === draft.body
   const error = message && message !== 'Reply posted.'
-  return <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-[11px] py-2"
+  return <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-2.5 py-1.5"
     onSubmit={event => { event.preventDefault(); void composer.submit(thread) }}>
     <div aria-live="polite" role="status" className={error ? 'text-xs text-muted' : 'sr-only'}>{message}</div>
     <textarea className={composerField + ' min-h-11 max-h-[90px] resize-y phone:resize-none'}
@@ -99,7 +99,7 @@ export function ReplyComposer({ thread, composer }:
       Remove {excess} {excess === 1 ? 'character' : 'characters'} to post.
     </small>}
     <div className={composerActions}>
-      <ReviewButton className="w-[142px] data-disabled:bg-field data-disabled:outline data-disabled:outline-1 data-disabled:-outline-offset-1 data-disabled:outline-border phone:min-h-[46px]"
+      <ReviewButton className="w-[142px] phone:min-h-[46px]"
         type="submit" primary
         disabled={pending || excess > 0 || !draft.body.trim()}>
         {pending ? 'Posting reply…' : retry ? 'Retry reply' : 'Post reply'}

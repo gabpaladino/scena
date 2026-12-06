@@ -2,13 +2,13 @@
 
 A reviewer should be able to point to what they mean. A comment keeps the target or quote with its conversation. Opening the thread takes the reviewer back to the same context when Scena can still find it.
 
-The review uses a grayscale shell, a collapsible toolbar, and an Inbox with pins on the artifact. Set an optional display name when opening a review, or change it from **Preview options**. The browser remembers the name for the same review origin. [Design system](../../DESIGN.md) · [Decision](../architecture/adr/0007-neutral-inbox-review-interface.md) · [Runnable prototype](../design/neutral-inbox/readme.md)
+The review uses the Graphite shell, a collapsible toolbar, and an Inbox with pins on the artifact. Set an optional display name in the dialog when opening a review. To change it later, open **Preview options**. The browser remembers the choice for the same review origin. [Design system](../../DESIGN.md) · [Decision](../architecture/adr/0007-neutral-inbox-review-interface.md)
 
 ## Use the artifact and select a target
 
 With Inspect off, the artifact behaves like an ordinary web page. The reviewer can use its controls, step through a diagram, scroll, or copy text.
 
-1. Turn on **Inspect**. With a mouse, Scena outlines the best visible target under the pointer and shows its label. A heading, paragraph, or diagram shape can be selected inside a larger section. A button's icon selects the button itself.
+1. Turn on **Inspect**. Scena draws a translucent highlight and label on the best visible target under the pointer. The highlight moves between targets, or snaps to each one when reduced motion is on. A heading, paragraph, or diagram shape can be selected inside a larger section. A button's icon selects the button itself.
 2. Click or tap to lock the outline. A click on an artifact action now selects the target. Preserve normal scroll gestures. On a keyboard, show focus inside the preview and let Enter select a focusable target.
 3. To comment on a passage, drag across the text or use native touch selection handles. Offer **Pick text** on touch if the handles are hard to reach. Keep the quote with the draft. Draw separate outlines for each line of a range when the preview can measure it.
 4. Choose **Comment** to open the composer. Return focus to the toolbar when leaving Inspect with Escape. Turning Inspect off restores the artifact’s normal controls.

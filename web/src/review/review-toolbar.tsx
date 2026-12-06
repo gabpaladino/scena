@@ -4,10 +4,10 @@ import type { PreviewBridge } from '../preview/use-preview-bridge'
 import { buttonClass, Icon, IconButton } from '../ui/review-controls'
 import type { Snapshot } from './use-review'
 
-export const menuPopup = 'grid min-w-[154px] max-w-[min(19rem,calc(100vw-16px))] rounded-[8px] border border-solid ' +
-  'border-border bg-panel p-1 text-[.875rem] text-ink shadow-lift [overflow-wrap:anywhere]'
-export const menuItem = 'flex min-h-11 items-center rounded-[6px] px-2.5 outline-none ' +
-  'data-highlighted:bg-active data-disabled:text-muted'
+export const menuPopup = 'review-menu grid min-w-[154px] max-w-[min(19rem,calc(100vw-16px))] rounded-surface border border-solid ' +
+  'border-border bg-panel p-1 text-[.8125rem] text-ink shadow-lift [overflow-wrap:anywhere]'
+export const menuItem = 'review-menu-item flex min-h-11 cursor-pointer items-center rounded-control px-2.5 ' +
+  'data-disabled:cursor-not-allowed data-disabled:text-muted'
 
 type ReviewToolbarProps = {
   bridge: Pick<PreviewBridge, 'mode' | 'modePending' | 'closed' | 'phase' | 'reload' | 'close'>
@@ -15,6 +15,7 @@ type ReviewToolbarProps = {
   inspectButton: RefObject<HTMLButtonElement | null>
   expandButton: RefObject<HTMLButtonElement | null>
   threadsButton: RefObject<HTMLButtonElement | null>
+  optionsButton: RefObject<HTMLButtonElement | null>
   drawer: boolean
   openCount: number
   canWrite: boolean
@@ -42,14 +43,14 @@ export function statusText(bridge: Pick<PreviewBridge, 'closed' | 'phase'>, conn
   }
 }
 
-export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, threadsButton, drawer,
+export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, threadsButton, optionsButton, drawer,
                                 openCount, canWrite, canPick, hasDraft, onExpand, onThreads, onIdentity, onInspect,
                                 onText, onResume }: ReviewToolbarProps) {
   const inspecting = bridge.mode !== 'browse'
   const collapseLabel = expanded ? 'Collapse review controls' : 'Expand review controls'
   return <footer aria-label="Review controls" data-review-occluder
     className={'review-toolbar pointer-events-auto flex shrink-0 items-center text-[.875rem] ' +
-      (expanded ? 'gap-0.5 rounded-[11px] bg-panel p-0.5 shadow-lift' : '')}>
+      (expanded ? 'gap-0.5 rounded-surface border border-solid border-border bg-panel p-0.5 shadow-lift' : '')}>
     {expanded && <>
       <IconButton ref={inspectButton} icon="inspect" label="Inspect" tooltip="Inspect" aria-pressed={inspecting}
         aria-busy={bridge.modePending} disabled={!canPick && !inspecting} onClick={onInspect} />
@@ -61,7 +62,7 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
         className="px-2 text-xs tabular-nums">{openCount}</IconButton>
       {hasDraft && <IconButton icon="text" label="Resume comment" tooltip="Resume comment" onClick={onResume} />}
       <Menu.Root>
-        <Menu.Trigger className={buttonClass + ' inline-flex items-center justify-center px-0'}
+        <Menu.Trigger ref={optionsButton} className={buttonClass + ' inline-flex items-center justify-center px-0'}
           aria-label="Preview options" data-tip="Preview options">
           <Icon name="more" />
         </Menu.Trigger>
@@ -83,7 +84,8 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
     </>}
     <IconButton ref={expandButton} icon={expanded ? 'down' : 'up'} label={collapseLabel} tooltip={collapseLabel}
       onClick={onExpand} aria-expanded={expanded} className={expanded ? '' :
-        'w-12 items-end p-0 enabled:hover:bg-transparent [&>svg]:h-[21px] [&>svg]:w-11 [&>svg]:rounded-t-[6px] ' +
-        '[&>svg]:border [&>svg]:border-solid [&>svg]:border-muted [&>svg]:bg-panel [&>svg]:px-3'} />
+        'w-12 items-end p-0 enabled:hover:bg-transparent [&>svg]:h-[21px] [&>svg]:w-11 [&>svg]:rounded-t-control ' +
+        '[&>svg]:border [&>svg]:border-solid [&>svg]:border-border [&>svg]:bg-panel [&>svg]:px-3 ' +
+        'hover:[&>svg]:bg-active motion-safe:[&>svg]:transition-colors'} />
   </footer>
 }

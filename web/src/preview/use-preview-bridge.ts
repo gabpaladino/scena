@@ -9,7 +9,7 @@ type Session = {
   phase: Phase, document: string | null, revealRequest: string,
   modeRequest?: { request: string, focus: boolean },
 }
-type Highlight = { boxes: Box[], hint: string }
+type Highlight = { boxes: Box[], hint: string, glide: boolean }
 type Observation = { request: string, revision: string, status: AttachmentStatus | 'unavailable' }
 export type MeasurementTarget = GeometryTarget & { thread: string }
 type Measurement = {
@@ -271,7 +271,7 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
       case 'highlight': {
         if (mode === 'browse' && !active.revealRequest) break
         const boxes = 'boxes' in msg ? msg.boxes : msg.box ? [msg.box] : []
-        setHighlight(boxes.length ? { boxes, hint: msg.hint } : null)
+        setHighlight(boxes.length ? { boxes, hint: msg.hint, glide: 'animate' in msg && !active.modeRequest } : null)
         break
       }
       case 'selection':

@@ -4,7 +4,7 @@ import type { Box } from './preview-protocol'
 import type { NumberedThread } from '../threads/thread-panel'
 import type { Thread } from '../review/use-review'
 import { targetName } from '../threads/comment-composer'
-import { ReviewButton } from '../ui/review-controls'
+import { Icon, ReviewButton } from '../ui/review-controls'
 
 export type PreviewSpace = { width: number, height: number, covers: Box[] }
 const pinSize = 44
@@ -47,7 +47,7 @@ type ArtifactPreviewProps = {
   activeThread?: string
   space: PreviewSpace
   showPins: boolean
-  selectionAction?: { label: string, activate: () => void }
+  selectionAction?: { kind: 'comment' | 'replacement', activate: () => void }
   onOpenThread: (thread: Thread, opener: HTMLButtonElement) => void
   onPinLost: () => void
 }
@@ -68,24 +68,28 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
     }
   })
 
-  return <div className="absolute inset-0 isolate overflow-hidden rounded-[9px] bg-panel">
+  return <div className="absolute inset-0 isolate overflow-hidden rounded-surface bg-panel">
     {!closed && src && <iframe key={generation} ref={frame} sandbox="allow-scripts" inert={switching}
-      className={'block size-full border-0 bg-[Canvas]' + (switching ? ' pointer-events-none' : '')}
+      className={'artifact-frame block size-full border-0 bg-[Canvas]' + (switching ? ' pointer-events-none' : '')}
       title="Artifact preview" src={src + '&generation=' + generation}
       referrerPolicy="no-referrer" onLoad={loaded} />}
-    {!closed && phase.state === 'ready' && highlight && <>
-      {highlight.boxes.map(([left, top, width, height], index) =>
-        <div key={index} aria-hidden="true" data-scena-outline style={{ left, top, width, height }}
-          className="pointer-events-none absolute z-[1] outline-[2px] outline-solid outline-[var(--selection-inner)] [box-shadow:0_0_0_4px_var(--selection-outer)]" />)}
-      {firstBox && highlight.hint && <span aria-hidden="true"
-        className="pointer-events-none absolute z-[1] max-w-[min(12rem,65%)] truncate rounded-[4px] bg-action px-1.5 py-0.5 text-xs text-on-action"
-        style={{ left: `clamp(4px, ${firstBox[0]}px, 100% - min(12rem, 65%))`, top: Math.max(0, firstBox[1] - 23) }}>
-        {highlight.hint}</span>}
-    </>}
+    {!closed && phase.state === 'ready' && highlight &&
+      <div aria-hidden="true" data-glide={highlight.glide || undefined}
+        className="inspect-overlay pointer-events-none absolute inset-0 z-[1]">
+        {highlight.boxes.map(([left, top, width, height], index) =>
+          <div key={index} data-scena-outline style={{ left, top, width, height }}
+            className="inspect-outline absolute" />)}
+        {firstBox && highlight.hint && <span
+          className="inspect-label absolute max-w-[min(12rem,65%)] truncate rounded-control px-1.5 py-0.5 text-xs font-medium"
+          style={{ left: `clamp(0px, ${firstBox[0]}px, 100% - min(12rem, 65%))`, top: Math.max(0, firstBox[1] - 21) }}>
+          {highlight.hint}</span>}
+      </div>}
     {selectionAction && selectionBox && <div className="absolute z-[3] w-[116px]"
       style={{ left: selectionBox[0], top: selectionBox[1] }}>
-      <ReviewButton className="bg-panel text-[.8125rem] shadow-lift" onMouseDown={event => event.preventDefault()}
-        onClick={selectionAction.activate}>{selectionAction.label}</ReviewButton>
+      <ReviewButton className="review-button-surface inline-flex items-center gap-1 text-[.8125rem] shadow-lift"
+        onMouseDown={event => event.preventDefault()} onClick={selectionAction.activate}>
+        {selectionAction.kind === 'comment' ? <><Icon name="comment" />Comment</> : 'Use selection'}
+      </ReviewButton>
     </div>}
     {!!pins.length && <div aria-label="Thread pins" className="pointer-events-none absolute inset-0 z-[2]">
       {pins.map(({ item, box: [left, top] }) => {
@@ -94,12 +98,12 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
         return <ReviewButton key={thread.thread}
           aria-label={`Thread ${number}: ${targetName(thread.original_target)}${approximate ? ', approximate location' : ''}`}
           aria-current={activeThread === thread.thread ? 'true' : undefined} data-thread-pin={thread.thread}
-          className="group pointer-events-auto absolute grid size-11 place-items-center p-0 enabled:hover:bg-transparent"
+          className="review-pin-button group pointer-events-auto absolute grid size-11 place-items-center p-0 enabled:hover:bg-transparent"
           style={{ left, top }} onFocus={() => { focusedPin.current = thread.thread }}
           onBlur={event => { if (event.relatedTarget) focusedPin.current = null }}
           onClick={event => onOpenThread(thread, event.currentTarget)}>
-          <span className={'grid min-h-[29px] min-w-[29px] place-items-center rounded-[7px_7px_7px_3px] bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-action group-hover:text-on-action group-aria-current:bg-action group-aria-current:text-on-action' +
-            (approximate ? ' border border-dashed border-muted' : '')}>
+          <span className={'review-pin grid min-h-[29px] min-w-[29px] place-items-center rounded-control border bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-action group-hover:text-on-action group-aria-current:bg-action group-aria-current:text-on-action' +
+            (approximate ? ' border-dashed border-muted' : ' border-solid border-border')}>
             {number}
           </span>
         </ReviewButton>

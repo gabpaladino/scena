@@ -41,11 +41,66 @@ function openReview(html: string) {
 }
 
 async function expand(page: Page) {
-  await expect(page.getByRole('status').filter({ hasText: /^Ready$/ })).toBeAttached()
+  await expect(page.getByRole('status', { includeHidden: true }).filter({ hasText: /^Ready$/ })).toBeAttached()
+  const skip = page.getByRole('dialog', { name: 'Your display name' }).getByRole('button', { name: 'Skip' })
+  if (await skip.isVisible()) await skip.click()
   await page.getByRole('button', { name: 'Expand review controls' }).click()
 }
 
 const comment = 'Where do we check whether it is safe to switch traffic?'
+
+test('traps focus in the display name dialog and returns it to the opening control', async ({ page }) => {
+  const review = openReview(fixture)
+  const dialog = page.getByRole('dialog', { name: 'Your display name' })
+  const displayName = dialog.getByRole('textbox', { name: 'Display name (optional)' })
+  const expand = page.getByRole('button', { name: 'Expand review controls' })
+  const options = page.getByRole('button', { name: 'Preview options' })
+  const save = dialog.getByRole('button', { name: 'Save name' })
+  try {
+    await page.goto(review.launcher)
+    await expect(displayName).toBeFocused()
+    await expect(displayName).toHaveCSS('outline-color', 'rgb(181, 181, 187)')
+    await expect(save).toBeDisabled()
+    await expect(save).toHaveCSS('cursor', 'not-allowed')
+    await expect(save).toHaveCSS('background-color', 'rgb(181, 181, 186)')
+    const backdrop = page.locator('.identity-backdrop')
+    await expect(backdrop).toHaveCSS('background-color', 'rgba(8, 8, 11, 0.467)')
+    await expect(backdrop).toHaveCSS('backdrop-filter', 'blur(5px)')
+    await expect(expand).toHaveCount(0)
+    const preview = page.locator('iframe[title="Artifact preview"]')
+    const previewBounds = await preview.boundingBox()
+    expect(previewBounds).not.toBeNull()
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: 'Skip' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: 'Close display name' })).toBeFocused()
+    await dialog.getByRole('button', { name: 'Skip' }).click()
+    await expect(expand).toBeFocused()
+    await expect(dialog).toHaveCount(0)
+    expect(await preview.boundingBox()).toEqual(previewBounds)
+
+    await page.reload()
+    await expand.click()
+    await options.click()
+    await page.getByRole('menuitem', { name: 'Display name' }).click()
+    await expect(displayName).toBeFocused()
+    await displayName.fill('Draft name')
+    await expect(save).toBeEnabled()
+    await expect(save).toHaveCSS('cursor', 'pointer')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(options).toBeFocused()
+    await options.click()
+    await page.getByRole('menuitem', { name: 'Display name' }).click()
+    await expect(displayName).toHaveValue('')
+    await displayName.fill('Marcos')
+    await save.click()
+    await expect(dialog).toBeHidden()
+    await expect(options).toBeFocused()
+  } finally {
+    review.dispose()
+  }
+})
 
 test('selects a control, searches and reveals its thread, and retries a durable reply', async ({ page, context }) => {
   test.setTimeout(60_000)
@@ -80,7 +135,9 @@ test('selects a control, searches and reveals its thread, and retries a durable 
     await cutover.focus()
     await cutover.press('Enter')
     await expect(replicate).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('button', { name: 'Comment', exact: true }).click()
+    const selectionComment = page.getByRole('button', { name: 'Comment', exact: true })
+    await expect(selectionComment.locator('svg[aria-hidden="true"]')).toBeVisible()
+    await selectionComment.click()
     await page.getByRole('textbox', { name: 'Comment', exact: true }).fill(comment)
     await page.getByRole('button', { name: 'Post comment' }).click()
     const thread = page.getByRole('article', { name: 'Conversation' })
@@ -90,9 +147,13 @@ test('selects a control, searches and reveals its thread, and retries a durable 
     await expect(page.getByRole('button', { name: 'Post reply' })).toBeDisabled()
 
     await page.getByRole('button', { name: 'Back to inbox' }).click()
+    const content = page.locator('.inbox-content')
+    await expect(content).toHaveCSS('animation-duration', '0.16s')
     const query = page.getByRole('searchbox', { name: 'Search threads' })
     await query.fill('safe to switch')
     await page.getByRole('button', { name: /Cut over.*switch traffic/ }).click()
+    await expect(content).toHaveCSS('animation-duration', '0.16s')
+    await expect(page.getByRole('heading', { name: '2. Cut over' })).toBeFocused()
     await page.getByRole('button', { name: 'Thread actions' }).click()
     await page.getByRole('menuitem', { name: 'Show on artifact' }).click()
     await expect(page.getByRole('status').filter({ hasText: /^Attached$/ })).toBeVisible()
@@ -102,8 +163,11 @@ test('selects a control, searches and reveals its thread, and retries a durable 
     await page.getByRole('button', { name: 'Close inbox' }).click()
     const pin = page.getByRole('button', { name: /^Thread 1: .*Cut over/ })
     await expect(pin).toBeVisible()
+    await expect(pin.getByText('1', { exact: true })).toHaveCSS('border-top-style', 'solid')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await pin.click()
     await expect(thread).toContainText(comment)
+    await expect(content).toHaveCSS('animation-name', 'none')
 
     const reader = await context.newPage()
     await reader.goto(page.url())
@@ -173,7 +237,7 @@ test('distinguishes authors and agents and lets a named reader resolve', async (
   try {
     await page.goto(review.launcher)
     await page.getByRole('textbox', { name: /Display name/ }).fill('Marcos')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Save name', exact: true }).click()
     await expand(page)
     await page.getByRole('button', { name: 'Inspect', exact: true }).click()
     await page.locator('iframe:not([inert])').waitFor()
@@ -206,7 +270,7 @@ test('distinguishes authors and agents and lets a named reader resolve', async (
     const reader = await readerContext.newPage()
     await reader.goto(page.url())
     await reader.getByRole('textbox', { name: /Display name/ }).fill('Ana')
-    await reader.getByRole('button', { name: 'Save', exact: true }).click()
+    await reader.getByRole('button', { name: 'Save name', exact: true }).click()
     await expand(reader)
     await reader.getByRole('button', { name: 'Threads, 2 open' }).click()
     await reader.getByRole('button', { name: /replicate.*An agent comment/i }).click()
@@ -371,6 +435,7 @@ test('shows an approximate pin for a picked control with incomplete evidence', a
     await page.getByRole('button', { name: 'Close inbox' }).click()
     const pin = page.getByRole('button', { name: 'Thread 1: Cutover spot, approximate location' })
     await expect(pin).toBeVisible()
+    await expect(pin.getByText('1', { exact: true })).toHaveCSS('border-top-style', 'dashed')
     await pin.click()
     await expect(page.getByRole('article', { name: 'Conversation' })).toContainText(comment)
     await page.getByRole('button', { name: 'Close inbox' }).click()
@@ -437,6 +502,33 @@ test('places a pin on the exposed part of an authored target', async ({ page }) 
   }
 })
 
+test('shows the focused conversation heading after posting in a short drawer', async ({ page }) => {
+  const review = openReview(fixture)
+  try {
+    await page.goto(review.launcher)
+    await expand(page)
+    await page.getByRole('button', { name: 'Inspect' }).click()
+    await page.frameLocator('iframe').getByRole('heading', { name: 'Service migration' }).click()
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
+    await page.setViewportSize({ width: 320, height: 260 })
+    await page.getByRole('textbox', { name: 'Comment' }).fill(comment)
+    await page.keyboard.press('Tab')
+    const post = page.getByRole('button', { name: 'Post comment' })
+    await expect(post).toBeFocused()
+    await expect(post).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.locator('#inbox-drawer').evaluate(drawer => drawer.scrollTop)).toBeGreaterThan(0)
+
+    await page.keyboard.press('Enter')
+    const drawer = page.getByRole('complementary', { name: 'Service migration' })
+    const heading = drawer.getByRole('heading', { name: 'Service migration' })
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport({ ratio: 1 })
+    await expect(drawer.getByRole('button', { name: 'Back to inbox' })).toBeInViewport({ ratio: 1 })
+  } finally {
+    review.dispose()
+  }
+})
+
 test.describe('touch review', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
@@ -444,6 +536,9 @@ test.describe('touch review', () => {
     const review = openReview(fixture.replace('</nav>', '</nav><p id="passage">Select <b>these words</b> on touch.</p>'))
     try {
       await page.goto(review.launcher)
+      const identity = page.getByRole('dialog', { name: 'Your display name' })
+      await expect(identity).toBeVisible()
+      await expect(identity.getByRole('textbox')).not.toBeFocused()
       await expand(page)
       await page.getByRole('button', { name: 'Inspect' }).tap()
       const pickText = page.getByRole('button', { name: 'Pick text' })
