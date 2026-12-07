@@ -704,7 +704,7 @@
   const anchorId = el => el?.getAttribute('data-scena-anchor') || el?.id
   // CSS anchor positioning exposes the pseudo's actual layout bounds. Only
   // the bridge stylesheet changes. Authored selectors and children stay intact.
-  const measuring = 'data-scena-measure-' + crypto.randomUUID()
+  const measuring = 'data-scena-measure-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
   function pseudoRect(host, side, details) {
     details.rects ??= new Map()
     if (!details.rects.has(host)) details.rects.set(host, new Map())

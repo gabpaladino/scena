@@ -2,14 +2,15 @@ use crate::{
     owner::{Owner, lock_file},
     sources::Sources,
     store::{Actor, Attachment, Attempt, ReplyAttempt, Store, Thread},
+    tailnet::{self, Node},
 };
 use anyhow::{Context, Result};
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     body::Bytes,
     extract::rejection::JsonRejection,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, Method, StatusCode, header},
     middleware::{self, Next},
     response::{
         Html, IntoResponse, Response, Sse,
@@ -19,12 +20,12 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    convert::Infallible, ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf, sync::Arc,
-    time::Duration,
+    collections::HashMap, convert::Infallible, ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf,
+    sync::Arc, time::Duration,
 };
 use tokio::{
     net::TcpListener,
-    sync::{broadcast, watch},
+    sync::{Mutex, broadcast, watch},
 };
 use uuid::Uuid;
 
@@ -63,6 +64,23 @@ struct Service {
     observe: broadcast::Sender<ObservationRequest>,
     observations: broadcast::Sender<(String, String, Observation)>,
     shutdown: watch::Sender<bool>,
+    tailnet_links: Mutex<HashMap<String, TailnetLink>>,
+}
+
+struct TailnetLink {
+    node: Node,
+    port: u16,
+}
+
+impl TailnetLink {
+    fn urls(&self, review: &str) -> serde_json::Value {
+        let port = self.port;
+        let ip = self.node.ip;
+        serde_json::json!({
+            "ip_url": format!("http://{ip}:{port}/reviews/{review}"),
+            "dns_url": self.node.name.as_ref().map(|name| format!("http://{name}:{port}/reviews/{review}")),
+        })
+    }
 }
 
 type App = Arc<Service>;
@@ -84,11 +102,16 @@ async fn admission(State(app): State<App>, req: Request, next: Next) -> Response
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let mut response = next.run(req).await;
+    let mut response = protect(next.run(req).await);
     let headers = response.headers_mut();
     if local_handoff {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "null".parse().unwrap());
     }
+    response
+}
+
+fn protect(mut response: Response) -> Response {
+    let headers = response.headers_mut();
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
     headers.insert("referrer-policy", "no-referrer".parse().unwrap());
     headers.insert("cache-control", "no-store".parse().unwrap());
@@ -96,6 +119,149 @@ async fn admission(State(app): State<App>, req: Request, next: Next) -> Response
         .entry("content-security-policy")
         .or_insert(SHELL_POLICY.parse().unwrap());
     response
+}
+
+async fn expose_tailnet(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(node): Json<Node>,
+) -> Response {
+    if !authorized(&headers, &app) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if !tailnet::is_tailnet_ipv4(node.ip)
+        || node
+            .name
+            .as_deref()
+            .is_some_and(|name| !tailnet::is_machine_name(name))
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Ok(id) = Uuid::parse_str(&id) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let id = id.to_string();
+    if let Err(error) = app.store.snapshot(&id).await {
+        return error.into_response();
+    }
+    let mut links = app.tailnet_links.lock().await;
+    if let Some(link) = links.get(&id) {
+        if link.node.ip != node.ip || link.node.name != node.name {
+            return (
+                StatusCode::CONFLICT,
+                "Reopen Scena after a Tailscale address change.",
+            )
+                .into_response();
+        }
+        return Json(link.urls(&id)).into_response();
+    }
+    let listener = match TcpListener::bind((node.ip, 0)).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("Could not listen on the Tailscale IP: {error}"),
+            )
+                .into_response();
+        }
+    };
+    let port = listener
+        .local_addr()
+        .expect("bound Tailscale listener")
+        .port();
+    let mut authorities = vec![format!("{}:{port}", node.ip)];
+    if let Some(name) = &node.name {
+        authorities.push(format!("{name}:{port}"));
+    }
+    let scope = Arc::new(TailnetScope {
+        authorities,
+        page: format!("/reviews/{id}"),
+        snapshot: format!("/api/reviews/{id}"),
+        events: format!("/api/reviews/{id}/events"),
+        id: id.clone(),
+    });
+    let routes = read_routes()
+        .layer(middleware::from_fn_with_state(
+            (app.clone(), scope),
+            tailnet_admission,
+        ))
+        .with_state(app.clone());
+    let mut shutdown = app.shutdown.subscribe();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, routes)
+            .with_graceful_shutdown(async move {
+                let _ = shutdown.changed().await;
+            })
+            .await;
+    });
+    let link = TailnetLink { node, port };
+    let response = Json(link.urls(&id)).into_response();
+    links.insert(id, link);
+    response
+}
+
+struct TailnetScope {
+    authorities: Vec<String>,
+    id: String,
+    page: String,
+    snapshot: String,
+    events: String,
+}
+
+#[derive(Clone)]
+struct TailnetPreview;
+
+async fn tailnet_admission(
+    State((app, scope)): State<(App, Arc<TailnetScope>)>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let headers = req.headers();
+    let authorized_host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .filter(|host| {
+            scope
+                .authorities
+                .iter()
+                .any(|authority| host.eq_ignore_ascii_case(authority))
+        });
+    let Some(host) = authorized_host else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    if req.method() != Method::GET
+        || headers
+            .get_all(header::ORIGIN)
+            .iter()
+            .any(|value| value.as_bytes() != format!("http://{host}").as_bytes())
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let path = req.uri().path();
+    if path == scope.page {
+        let html = include_str!("../web/dist/index.html").replacen(
+            "<head>",
+            "<head><meta name=\"scena-access\" content=\"read-only\">",
+            1,
+        );
+        return protect(Html(html).into_response());
+    }
+    let allowed = if path.starts_with("/preview/") {
+        app.store
+            .snapshot(&scope.id)
+            .await
+            .is_ok_and(|review| path == review.preview)
+    } else {
+        path == scope.snapshot || path == scope.events || path.starts_with("/assets/")
+    };
+    if !allowed {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if path.starts_with("/preview/") {
+        req.extensions_mut().insert(TailnetPreview);
+    }
+    protect(next.run(req).await)
 }
 fn authorized(headers: &HeaderMap, app: &Service) -> bool {
     headers
@@ -145,6 +311,7 @@ async fn preview(
     State(app): State<App>,
     Path((artifact, revision)): Path<(String, String)>,
     Query(query): Query<PreviewQuery>,
+    tailnet: Option<Extension<TailnetPreview>>,
     headers: HeaderMap,
 ) -> Response {
     // The parent shell's frame-src policy constrains the frame's own navigations.
@@ -154,12 +321,22 @@ async fn preview(
     let site = headers
         .get("sec-fetch-site")
         .and_then(|value| value.to_str().ok());
-    let allowed = site == Some("same-origin")
-        || (site == Some("cross-site")
-            && query
-                .reload
-                .is_some_and(|value| value == app.owner.preview_proof(&artifact, &revision)));
-    if headers.get("sec-fetch-dest").and_then(|h| h.to_str().ok()) != Some("iframe") || !allowed {
+    let destination = headers.get("sec-fetch-dest").and_then(|h| h.to_str().ok());
+    let valid_proof = || {
+        query
+            .reload
+            .as_deref()
+            .is_some_and(|value| value == app.owner.preview_proof(&artifact, &revision))
+    };
+    let allowed = if tailnet.is_some() {
+        // Browsers may omit Fetch Metadata on HTTP outside localhost.
+        // The scoped listener requires the preview proof even for an iframe.
+        (destination.is_none() || destination == Some("iframe")) && valid_proof()
+    } else {
+        destination == Some("iframe")
+            && (site == Some("same-origin") || (site == Some("cross-site") && valid_proof()))
+    };
+    if !allowed {
         return (
             StatusCode::FORBIDDEN,
             "Open the review URL to browse this preview.",
@@ -547,6 +724,19 @@ async fn asset(Path(path): Path<String>) -> Response {
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
+
+fn read_routes() -> Router<App> {
+    Router::new()
+        .route(
+            "/reviews/{id}",
+            get(async || Html(include_str!("../web/dist/index.html"))),
+        )
+        .route("/assets/{name}", get(asset))
+        .route("/api/reviews/{id}", get(review))
+        .route("/api/reviews/{id}/events", get(events))
+        .route("/preview/{artifact}/{revision}", get(preview))
+}
+
 pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
     // A detached owner starts while its caller holds the startup lock.
     let startup = if detached {
@@ -582,16 +772,18 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
         observe: broadcast::channel(32).0,
         observations: broadcast::channel(32).0,
         shutdown,
+        tailnet_links: Mutex::new(HashMap::new()),
     });
     let watcher = app.clone();
     tokio::spawn(async move { watcher.sources.run(&watcher.store, source_events).await });
-    let routes = Router::new()
+    let routes = read_routes()
         .route(
             "/owner/identity/{nonce}",
             get(async |State(app): State<App>, Path(nonce): Path<String>| app.owner.proof(&nonce)),
         )
         .route("/owner/register", post(register))
         .route("/owner/reviews/{id}", post(recover))
+        .route("/owner/tailnet/{id}", post(expose_tailnet))
         .route("/owner/reviews/{id}/threads", post(comment_as_agent))
         .route("/owner/threads/{id}/{thread}", post(lookup))
         .route("/owner/threads/{id}/{thread}/replies", post(reply_as_agent))
@@ -605,13 +797,6 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
                 StatusCode::NO_CONTENT
             }),
         )
-        .route(
-            "/reviews/{id}",
-            get(async || Html(include_str!("../web/dist/index.html"))),
-        )
-        .route("/assets/{name}", get(asset))
-        .route("/api/reviews/{id}", get(review))
-        .route("/api/reviews/{id}/events", get(events))
         .route("/api/reviews/{id}/observations/{request}", post(observed))
         .route("/api/reviews/{id}/threads", post(create))
         .route("/api/reviews/{id}/threads/{thread}/attach", post(attach))
@@ -620,7 +805,6 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
             "/api/reviews/{id}/threads/{thread}/{action}",
             post(lifecycle),
         )
-        .route("/preview/{artifact}/{revision}", get(preview))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(middleware::from_fn_with_state(app.clone(), admission))
         .with_state(app.clone());

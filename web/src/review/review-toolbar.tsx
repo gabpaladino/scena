@@ -2,6 +2,7 @@ import { Menu } from '@base-ui/react/menu'
 import type { RefObject } from 'react'
 import type { PreviewBridge } from '../preview/use-preview-bridge'
 import { buttonClass, Icon, IconButton } from '../ui/review-controls'
+import { readOnly } from './use-review'
 import type { Snapshot } from './use-review'
 
 export const menuPopup = 'review-menu grid min-w-[154px] max-w-[min(19rem,calc(100vw-16px))] rounded-surface border border-solid ' +
@@ -69,8 +70,8 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
         <Menu.Portal>
           <Menu.Positioner side="top" align="end" sideOffset={6} className="z-20">
             <Menu.Popup className={menuPopup}>
-              {!canWrite && <div className="px-2.5 py-1 text-xs text-muted">Reviewer access</div>}
-              <Menu.Item className={menuItem} onClick={onIdentity}>Display name</Menu.Item>
+              {!canWrite && <div className="px-2.5 py-1 text-xs text-muted">{readOnly ? 'Read-only access' : 'Reviewer access'}</div>}
+              {!readOnly && <Menu.Item className={menuItem} onClick={onIdentity}>Display name</Menu.Item>}
               <Menu.Item className={menuItem} onClick={bridge.reload}>
                 {bridge.closed ? 'Open preview' : 'Reload preview'}
               </Menu.Item>

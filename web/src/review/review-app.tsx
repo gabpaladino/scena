@@ -11,7 +11,7 @@ import type { DrawerSize, Filter } from '../threads/thread-panel'
 import { ReviewButton } from '../ui/review-controls'
 import { ReviewToolbar, statusText } from './review-toolbar'
 import { DisplayNameDialog, useReviewIdentity } from './review-identity'
-import { canWrite, useReview, writeReview } from './use-review'
+import { canWrite, readOnly, useReview, writeReview } from './use-review'
 import type { Thread } from './use-review'
 
 type View = { page: 'closed' | 'list' | 'compose' } |
@@ -84,7 +84,7 @@ export function ReviewApp() {
   const drawer = view.page === 'list' || view.page === 'compose' ||
     !!thread && (view.page === 'conversation' || view.page === 'replace')
   const inspecting = preview.mode !== 'browse'
-  const showIdentity = !!review && identity.editing && view.page === 'closed' && !inspecting
+  const showIdentity = !readOnly && !!review && identity.editing && view.page === 'closed' && !inspecting
   const canPick = canWrite && ready && !pending && !composer.pending && !composer.attempt
   const draftAvailable = !!(composer.body || composer.attempt || validPick)
   const undoThread = review?.threads.find(thread => thread.thread === undo?.thread)

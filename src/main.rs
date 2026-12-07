@@ -3,6 +3,7 @@ mod portable;
 mod service;
 mod sources;
 mod store;
+mod tailnet;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -36,6 +37,10 @@ enum Operation {
     Threads {
         #[command(subcommand)]
         command: ThreadCommand,
+    },
+    /// Open a read-only link to one review on this machine's Tailscale IP.
+    Tailnet {
+        review: Uuid,
     },
     Serve,
     Stop,
@@ -135,6 +140,14 @@ async fn main() -> Result<()> {
             println!("{result}");
         }
         Operation::Stop => owner::stop(&profile).await?,
+        Operation::Tailnet { review } => {
+            let node = tailnet::local_node().await?;
+            let links = owner::start(&profile)
+                .await?
+                .operation_json(&format!("tailnet/{review}"), serde_json::to_value(node)?)
+                .await?;
+            println!("{links}");
+        }
         Operation::Open {
             file_or_folder,
             review,

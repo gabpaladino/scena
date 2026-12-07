@@ -54,6 +54,16 @@ To check portability, copy `proposal.html` to a different directory. Run `scena 
 same profile and disable browser network access. Open the copied file directly and try its controls. Check that the page still responds
 without Scena or a network connection.
 
+## Read a review on another device
+
+Connect both devices to the same Tailscale network. Use the review ID from `scena open` with the same Scena profile:
+
+```sh
+scena tailnet REVIEW_ID
+```
+
+Open `dns_url` if your device uses MagicDNS. Use `ip_url` if the short name does not resolve. Both URLs serve the selected review in read-only mode. Devices that can reach the Tailscale port can read that review. The owner service stays on loopback, and `scena stop` closes the link.
+
 ## Review storage
 
 Scena leaves source HTML in place. It stores review state in `SCENA_PROFILE`,

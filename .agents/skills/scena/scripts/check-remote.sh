@@ -2,15 +2,15 @@
 set -uo pipefail
 
 usage() {
-  printf 'Usage: bash check-remote.sh [--tailscale-link] REVIEW_URL\n' >&2
+  printf 'Usage: bash check-remote.sh [--remote-handoff | --tailscale-link] REVIEW_URL\n' >&2
   exit 2
 }
 
-check_proxy=0
-if [[ ${1:-} == --tailscale-link ]]; then
-  check_proxy=1
-  shift
-fi
+mode=check
+case ${1:-} in
+  --remote-handoff) mode=auto; shift ;;
+  --tailscale-link) mode=tailnet; shift ;;
+esac
 review_pattern='^http://127\.0\.0\.1:([0-9]{1,5})(/reviews/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))$'
 [[ $# == 1 && $1 =~ $review_pattern ]] || usage
 port=${BASH_REMATCH[1]}
@@ -43,6 +43,7 @@ fi
 tailscale_ipv4=
 tailscale_dns=
 tailscale_url=
+tailscale_ip_url=
 if command -v tailscale >/dev/null; then
   addresses=$(run_briefly tailscale ip -4 2>/dev/null) || addresses=
   ipv4=${addresses%%$'\n'*}
@@ -53,29 +54,35 @@ if [[ -n $tailscale_ipv4 ]] && command -v jq >/dev/null; then
   if status=$(run_briefly tailscale status --json --peers=false 2>/dev/null); then
     tailscale_dns=$(jq -r '.Self.DNSName // "" | rtrimstr(".") | select(test("^[A-Za-z0-9.-]+$"))' <<< "$status" 2>/dev/null) || tailscale_dns=
   fi
-  if (( check_proxy )) && command -v curl >/dev/null && config=$(run_briefly tailscale serve status --json 2>/dev/null); then
-    proxy_origins=$(jq -r --arg port "$port" '
-      . as $config | (.Web // {} | to_entries[]) | .key as $host
-      | select($host | test("^[A-Za-z0-9.-]+:[0-9]{1,5}$"))
-      | select(($config.AllowFunnel[$host] // false) == false)
-      | select((.value.Handlers["/"].Proxy // "" | rtrimstr("/")) == ("http://127.0.0.1:" + $port))
-      | ($config.TCP[$host | split(":") | last] // {}) as $listener
-      | if $listener.HTTPS then "https://" + $host elif $listener.HTTP then "http://" + $host else empty end
-    ' <<< "$config" 2>/dev/null) || proxy_origins=
-    while IFS= read -r origin; do
-      [[ -n $origin ]] || continue
-      if html_status=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 2 "$origin$review_path" 2>/dev/null) &&
-         [[ $html_status == 200 ]] &&
-         curl --noproxy '*' -fsS --max-time 2 "$origin/api$review_path" 2>/dev/null |
-           jq -e --arg review "$review_id" '.review == $review' >/dev/null 2>&1; then
-        tailscale_url=$origin$review_path
-        break
-      fi
-    done <<< "$proxy_origins"
+  if [[ $mode == auto ]]; then
+    ssh_details=${SSH_CONNECTION:-${SSH_CLIENT:-}}
+    ssh_peer=${ssh_details%% *}
+    if [[ $ssh_peer =~ ^[0-9A-Fa-f:.]+$ ]] && run_briefly tailscale whois --json "$ssh_peer" 2>/dev/null |
+      jq -e '.Node.ID != null' >/dev/null 2>&1; then
+      mode=tailnet
+    fi
+  fi
+  if [[ $mode == tailnet ]] && command -v curl >/dev/null && command -v scena >/dev/null &&
+     links=$(scena tailnet "$review_id" 2>/dev/null); then
+    verify_link() {
+      local url=$1 origin status preview
+      [[ $url =~ ^http://[A-Za-z0-9.-]+:[0-9]{1,5}$review_path$ ]] || return 1
+      origin=${url%"$review_path"}
+      status=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 2 "$url" 2>/dev/null) || return 1
+      [[ $status == 200 ]] || return 1
+      preview=$(curl --noproxy '*' -fsS --max-time 2 "$origin/api$review_path" 2>/dev/null |
+        jq -er --arg review "$review_id" 'select(.review == $review) | .preview | select(startswith("/preview/"))' 2>/dev/null) || return 1
+      status=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 2 "$origin$preview" 2>/dev/null) && [[ $status == 200 ]]
+    }
+    ip_url=$(jq -r '.ip_url // ""' <<< "$links")
+    dns_url=$(jq -r '.dns_url // ""' <<< "$links")
+    if verify_link "$ip_url"; then tailscale_ip_url=$ip_url; fi
+    if verify_link "$dns_url"; then tailscale_url=$dns_url; else tailscale_url=$tailscale_ip_url; fi
   fi
 fi
 
 printf '%s\n' \
   "review_url=$1" "review_port=$port" "ssh_session=$ssh_session" \
   "herdr_pane=$herdr_pane" "rex_context=$rex_context" "rex_clients=$rex_clients" \
-  "tailscale_ipv4=$tailscale_ipv4" "tailscale_dns=$tailscale_dns" "tailscale_url=$tailscale_url"
+  "tailscale_ipv4=$tailscale_ipv4" "tailscale_dns=$tailscale_dns" \
+  "tailscale_url=$tailscale_url" "tailscale_ip_url=$tailscale_ip_url"

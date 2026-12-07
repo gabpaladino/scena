@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from 'react'
 import { targetStates } from '../preview/use-preview-bridge'
 import type { TargetGeometry } from '../preview/preview-protocol'
 import { menuItem, menuPopup } from '../review/review-toolbar'
-import { actorRoles } from '../review/use-review'
+import { actorRoles, readOnly } from '../review/use-review'
 import type { Actor, Snapshot, Thread } from '../review/use-review'
 import { buttonClass, Icon, IconButton, ReviewButton } from '../ui/review-controls'
 import { CommentComposer, pickPrompt, targetName } from './comment-composer'
@@ -78,7 +78,7 @@ export function ThreadPanel({ pane, size, drawerRef, headingRef, geometry, canWr
         {title}
       </h1>
       {pane.page === 'conversation' && <>
-        <ResolveButton thread={pane.thread} pending={pane.pending} onClick={pane.onLifecycle} />
+        {!readOnly && <ResolveButton thread={pane.thread} pending={pane.pending} onClick={pane.onLifecycle} />}
         <ThreadActions {...pane} canWrite={canWrite} />
       </>}
       <IconButton className="hidden phone:inline-flex" icon={size === 'expanded' ? 'down' : 'up'}

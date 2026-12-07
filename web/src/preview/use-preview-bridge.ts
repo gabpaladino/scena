@@ -23,6 +23,14 @@ type Geometry = { key: string, results: ReadonlyMap<string, TargetGeometry> }
 
 const initialPhase: Phase = { state: 'loading' }
 const noGeometry = new Map<string, TargetGeometry>()
+
+function requestId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
 export const targetStates: Record<AttachmentStatus, string> = {
   attached: 'Attached',
   hidden: 'Target hidden',
@@ -68,7 +76,7 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
   function applyMode(next: PreviewMode, focus: boolean) {
     const active = session.current
     if (!active.document || active.phase.state !== 'ready') return
-    const request = crypto.randomUUID()
+    const request = requestId()
     active.modeRequest = { request, focus: focus && next !== 'browse' }
     setModeTransition({ pending: true, focus: false })
     clearTimeout(modeTimer.current)
@@ -151,7 +159,7 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
       return
     }
 
-    active.request = crypto.randomUUID()
+    active.request = requestId()
     const batch = active.remaining.slice(0, geometryBatchSize)
     // Reserve room for the bridge envelope and split long, escaped quotes.
     const entries = () => batch.map(({ target, sameRevision }) => ({ target, sameRevision }))
@@ -189,7 +197,7 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
 
   function loaded() {
     if (!frame.current || closed) return
-    const active: Session = { document: crypto.randomUUID(), phase: initialPhase, revealRequest: '' }
+    const active: Session = { document: requestId(), phase: initialPhase, revealRequest: '' }
     session.current = active
     resetEvidence()
     arm()
@@ -315,7 +323,7 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
 
   function reveal(target: Target, visibleHeight: number, sameRevision: boolean) {
     setAttachment('Target unavailable')
-    session.current.revealRequest = crypto.randomUUID()
+    session.current.revealRequest = requestId()
     if (phase.state === 'ready' && !closed) {
       send({ type: 'reveal', target, request: session.current.revealRequest, visibleHeight, sameRevision })
     }

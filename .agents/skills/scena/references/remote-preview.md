@@ -1,14 +1,20 @@
 # Open a review remotely
 
-Run `scena open <path> --no-browser` on the machine that holds the HTML. Save the review ID, port, and path from `Review URL`. Scena listens on `127.0.0.1` and checks the exact HTTP host and origin. Preserve the origin or verify that an existing proxy supports it.
+Run `scena open <path> --no-browser` on the machine that holds the HTML. Save the review ID, port, and path from `Review URL`. The owner service listens on `127.0.0.1`.
 
 For a remote handoff, set `skill_dir` to the directory containing this skill's `SKILL.md`. Run the capability check once:
 
 ```sh
-bash "$skill_dir/scripts/check-remote.sh" "$review_url"
+bash "$skill_dir/scripts/check-remote.sh" --remote-handoff "$review_url"
 ```
 
-Read the `key=value` output as data. `ssh_session`, `herdr_pane`, and `rex_context` report session signals. `rex_clients` counts the connected apps or reports `unavailable`. `tailscale_ipv4` and `tailscale_dns` are empty when detection fails. The script does not open a browser or create a tunnel.
+Read the `key=value` output as data. `ssh_session`, `herdr_pane`, and `rex_context` report session signals. `rex_clients` counts the connected apps or reports `unavailable`. When the SSH peer is on this tailnet, `--remote-handoff` creates a read-only link for the selected review. The script does not open a browser or create an SSH tunnel.
+
+## Tailscale
+
+If the author says their browser device is on Tailscale, use `--tailscale-link` in place of `--remote-handoff`. With `curl` and `jq`, the script runs `scena tailnet <review-id>` in the current profile. Scena serves only that review on a port bound to its Tailscale IP. The link lasts until the owner process stops.
+
+Put `tailscale_url` first. The script prefers the short MagicDNS name and checks the page, review ID, and preview before returning it. Include `tailscale_ip_url` as a fallback if it differs. Use the SSH route if neither URL verifies. If all checks ran on the Scena host, report that. Use the target browser or Rex client to verify **Ready** from the author's device when available.
 
 ## Rex
 
@@ -24,12 +30,6 @@ ssh -N -o ExitOnForwardFailure=yes \
 ```
 
 Open the original `Review URL` on that device after the tunnel is up. If you cannot run commands on the device, provide the command and label the URL as requiring the tunnel. A Herdr pane can keep an SSH tunnel running when Herdr runs on the browser's device. An SSH client connected to remote Herdr does not forward the Scena port by itself. If the local port is already in use, use a different Scena port by starting a separate profile, or use an existing verified proxy.
-
-## Tailscale
-
-Use `tailscale_dns` or `tailscale_ipv4` as the SSH destination if SSH is available on that address.
-
-If the author asks for a direct Tailscale link, add `--tailscale-link` before the URL in the script call. With `curl` and `jq` available, the script checks existing private Serve routes for this Scena port. It prints `tailscale_url` only after the page responds and the review API returns the expected ID. Use SSH if `tailscale_url` is empty. Keep Scena on loopback.
 
 ## Report the result
 
