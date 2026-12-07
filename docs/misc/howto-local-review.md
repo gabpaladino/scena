@@ -29,9 +29,10 @@ cp "$HOME/.agents/skills/scena/assets/interactive/index.html" ./proposal.html
 scena open ./proposal.html
 ```
 
-The agent opens the Scena review preview in the browser before returning the artifact.
-`scena open` launches the desktop browser by default. Use `--no-browser` to suppress
-that launch when opening the review through a browser tool or when you only need a link.
+The agent opens the Scena review preview in the desktop browser before returning the artifact.
+The `Review URL` line gives you the local HTTP link for reading in a new tab.
+The desktop tab opened by `scena open` also has access to comment. Use `--no-browser`
+when you only need the link or when the desktop browser is unavailable.
 `SCENA_NO_BROWSER` also suppresses the desktop launch when set.
 
 The printed `file://` URL points to a private launcher. It connects the browser to

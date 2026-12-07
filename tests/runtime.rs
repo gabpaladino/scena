@@ -80,6 +80,7 @@ fn url(out: Output) -> (String, String) {
         .split_once('#')
         .unwrap()
         .0;
+    assert!(lines.any(|line| line == format!("Review URL http://{destination}")));
     let (host, path) = destination.split_once('/').unwrap();
     assert_eq!(path, format!("reviews/{review}"));
     (host.to_string(), format!("/{path}"))
@@ -1090,11 +1091,11 @@ fn scoped_reviews_survive_saves_retries_source_loss_and_restart() {
         String::from_utf8_lossy(&opened.stderr)
     );
     let output = String::from_utf8_lossy(&opened.stdout);
-    assert_eq!(output.lines().count(), 3);
+    assert_eq!(output.lines().count(), 4);
     assert!(
         output
             .lines()
-            .last()
+            .nth(2)
             .unwrap()
             .ends_with(r"native-�\n/nested/index.html")
     );

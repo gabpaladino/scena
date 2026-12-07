@@ -169,6 +169,7 @@ async fn main() -> Result<()> {
                 }
             }
             println!("Review {id}\n{browser_url}\nSource {display}");
+            println!("Review URL {}/reviews/{id}", owner.origin());
             std::io::stdout().flush()?;
             if !no_browser && std::env::var_os("SCENA_NO_BROWSER").is_none() {
                 let opener = if cfg!(target_os = "macos") {
