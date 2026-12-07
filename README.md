@@ -48,3 +48,7 @@ Leave comments, then give your agent the full `review/thread` reference copied f
 [Installation options](docs/misc/howto-install.md) ·
 [Local review guide](docs/misc/howto-local-review.md) ·
 [Documentation](docs/readme.md)
+
+## License
+
+[MIT](LICENSE).
