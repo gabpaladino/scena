@@ -1,6 +1,7 @@
 mod dispatch;
 mod owner;
 mod portable;
+mod quick_tunnel;
 mod service;
 mod sources;
 mod store;
@@ -277,10 +278,12 @@ async fn main() -> Result<()> {
                     eprintln!(
                         "Cloudflare Quick Tunnels are for testing and have no uptime guarantee."
                     );
+                    let origin = owner.start_tunnel(review).await?;
+                    quick_tunnel::wait_for_shell(&origin, review).await?;
                     let result = owner
                         .operation_json(
                             &format!("share/{review}"),
-                            json!({"name": name.unwrap_or_else(|| "Guest".into()), "pin": pin,
+                            json!({"origin": origin, "name": name.unwrap_or_else(|| "Guest".into()), "pin": pin,
                             "ttl":ttl.unwrap_or(7 * 86400)}),
                         )
                         .await?;

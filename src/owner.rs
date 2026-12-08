@@ -161,22 +161,30 @@ impl Owner {
         self.post(name, &serde_json::to_vec(&input)?, true).await
     }
 
+    async fn send_operation(
+        &self,
+        name: &str,
+        body: &[u8],
+        json: bool,
+    ) -> Result<hyper::Response<hyper::body::Incoming>> {
+        let mut tx = self.verified_connection().await?;
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/owner/{name}"))
+            .header("Host", self.host())
+            .header("Authorization", format!("Bearer {}", self.token));
+        let req = if json {
+            req.header("Content-Type", "application/json")
+        } else {
+            req
+        };
+        let req = req.body(Full::new(Bytes::copy_from_slice(body)))?;
+        Ok(tx.send_request(req).await?)
+    }
+
     async fn post(&self, name: &str, body: &[u8], json: bool) -> Result<String> {
-        let seconds = if name.starts_with("share/") { 30 } else { 10 };
-        timeout(Duration::from_secs(seconds), async {
-            let mut tx = self.verified_connection().await?;
-            let req = Request::builder()
-                .method(Method::POST)
-                .uri(format!("/owner/{name}"))
-                .header("Host", self.host())
-                .header("Authorization", format!("Bearer {}", self.token));
-            let req = if json {
-                req.header("Content-Type", "application/json")
-            } else {
-                req
-            };
-            let req = req.body(Full::new(Bytes::copy_from_slice(body)))?;
-            let response = tx.send_request(req).await?;
+        timeout(Duration::from_secs(10), async {
+            let response = self.send_operation(name, body, json).await?;
             // A successful thread lookup returns the entire conversation.
             if !json && name.starts_with("threads/") && response.status().is_success() {
                 let bytes = response.into_body().collect().await?.to_bytes();
@@ -185,6 +193,37 @@ impl Owner {
             response_text(response).await
         })
         .await?
+    }
+
+    pub async fn start_tunnel(&self, review: Uuid) -> Result<String> {
+        use crate::quick_tunnel::StartupEvent;
+
+        timeout(Duration::from_secs(75), async {
+            let response = self.send_operation(&format!("tunnels/{review}"), b"", false).await?;
+            if response.status() == axum::http::StatusCode::NOT_FOUND {
+                bail!("review not found or owner needs an update; reopen the review, or run scena stop and retry");
+            }
+            if !response.status().is_success() {
+                return response_text(response).await;
+            }
+            let mut body = Limited::new(response.into_body(), 32 * 1024);
+            let mut pending = Vec::new();
+            while let Some(frame) = body.frame().await {
+                let frame = frame.map_err(|error| anyhow::anyhow!("{error}"))?;
+                let Ok(bytes) = frame.into_data() else { continue };
+                pending.extend_from_slice(&bytes);
+                while let Some(newline) = pending.iter().position(|byte| *byte == b'\n') {
+                    let event = serde_json::from_slice(&pending[..newline])?;
+                    pending.drain(..=newline);
+                    match event {
+                        StartupEvent::Progress(message) => eprintln!("{message}"),
+                        StartupEvent::Ready(origin) => return Ok(origin),
+                        StartupEvent::Failed(message) => bail!("{message}"),
+                    }
+                }
+            }
+            bail!("owner closed the connection before reporting Quick Tunnel status")
+        }).await.context("timed out waiting for Scena to start the Quick Tunnel")?
     }
 }
 

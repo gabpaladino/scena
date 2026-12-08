@@ -104,7 +104,7 @@ fn request_body(
 ) -> (String, String) {
     let mut socket = TcpStream::connect(host).unwrap();
     socket
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(12)))
         .unwrap();
     write!(socket,"{method} {path} HTTP/1.1\r\nHost: {authority}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
     let mut response = String::new();
@@ -1922,8 +1922,16 @@ fn guest_tunnel_is_scoped_and_credentials_expire_or_revoke() {
     fs::write(
         &fake,
         r#"#!/bin/sh
+[ "$(cat "$3")" = '{}' ] || exit 99
 for origin do :; done
-printf '%s %s\n' "$$" "${origin#http://}" > "${0%/*}/tunnel"
+directory=${0%/*}
+printf '%s\n' "$origin" >> "$directory/tunnel-origins"
+attempts=$(wc -l < "$directory/tunnel-origins")
+if [ "$attempts" -lt 3 ]; then
+  printf '%s\n' 'ERR 429 Too Many Requests' >&2
+  exit 1
+fi
+printf '%s %s\n' "$$" "${origin#http://}" > "$directory/tunnel"
 printf '%s\n' '| https://scena-test.trycloudflare.com |' 'Registered tunnel connection' >&2
 exec sleep 120
 "#,
@@ -1956,12 +1964,60 @@ exec sleep 120
         );
         result.stdout
     };
-    let share = |args: &[&str]| {
-        let mut command = vec!["share", id, "--tunnel"];
-        command.extend_from_slice(args);
-        serde_json::from_slice::<Value>(&cli(&command)).unwrap()
+    let owner_record: Value = serde_json::from_slice(&fs::read(p.record()).unwrap()).unwrap();
+    let owner_auth = format!(
+        "Authorization: Bearer {}\r\nContent-Type: application/json\r\n",
+        owner_record["token"].as_str().unwrap()
+    );
+    let start = || {
+        let response = request(
+            &owner,
+            "POST",
+            &format!("/owner/tunnels/{id}"),
+            &owner,
+            &owner_auth,
+        );
+        assert!(response.0.starts_with("HTTP/1.1 200"), "{}", response.0);
+        let events: Vec<Value> = response
+            .1
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(Value::is_object)
+            .collect();
+        assert_eq!(events.last().unwrap()["kind"], "ready");
+        assert_eq!(events.last().unwrap()["value"], format!("https://{host}"));
+        events
     };
-    let invite = share(&["--name", "External reviewer"]);
+    let share = |name: &str, pin: bool, ttl: u64| {
+        let response = request_body(
+            &owner,
+            "POST",
+            &format!("/owner/share/{id}"),
+            &owner,
+            &owner_auth,
+            &json!({"origin":format!("https://{host}"), "name":name, "pin":pin, "ttl":ttl})
+                .to_string(),
+        );
+        assert!(response.0.starts_with("HTTP/1.1 200"), "{}", response.0);
+        serde_json::from_str::<Value>(&response.1).unwrap()
+    };
+    let startup = start();
+    assert_eq!(
+        startup[0]["value"],
+        "Quick Tunnel failed to start, retrying (2/3)…"
+    );
+    assert_eq!(
+        startup[1]["value"],
+        "Quick Tunnel failed to start, retrying (3/3)…"
+    );
+    let addresses = fs::read_to_string(p.dir.path().join("tunnel-origins")).unwrap();
+    assert_eq!(addresses.lines().count(), 3);
+    assert!(
+        addresses
+            .lines()
+            .all(|line| Some(line) == addresses.lines().next())
+    );
+    let invite = share("External reviewer", false, 7 * 86400);
     let info = fs::read_to_string(&record).unwrap();
     let (pid, address) = info.trim().split_once(' ').unwrap();
     let token = |invite: &Value| {
@@ -2107,13 +2163,14 @@ exec sleep 120
     assert!(!String::from_utf8_lossy(&usage).contains(&credential));
     assert!(String::from_utf8_lossy(&usage).contains("External reviewer"));
 
-    let expiring = share(&["--ttl", "1s"]);
+    let expiring = share("Guest", false, 1);
+    assert_eq!(start().len(), 1);
     assert_eq!(
         fs::read_to_string(&record).unwrap(),
         info,
         "same review reuses the process"
     );
-    let pin_invite = share(&["--pin"]);
+    let pin_invite = share("Guest", true, 7 * 86400);
     let pin_headers = auth(&token(&pin_invite));
     let unlock = |headers: &str, pin: &str| {
         post(
@@ -2138,7 +2195,7 @@ exec sleep 120
     cli(&["share", "revoke", pin_invite["id"].as_str().unwrap()]);
     check(get(&api, &session), 401);
 
-    let locked = share(&["--pin"]);
+    let locked = share("Guest", true, 7 * 86400);
     let locked_headers = auth(&token(&locked));
     let wrong = if locked["pin"] == "000000" {
         "111111"
@@ -2179,10 +2236,104 @@ exec sleep 120
     cli(&["share", "stop", id]);
     assert!(dead(pid));
     assert!(TcpStream::connect(address).is_err());
-    share(&[]);
+    start();
     let restarted = fs::read_to_string(&record).unwrap();
     let (new_pid, new_address) = restarted.trim().split_once(' ').unwrap();
     cli(&["stop"]);
     assert!(dead(new_pid));
     assert!(TcpStream::connect(new_address).is_err());
+}
+
+#[test]
+fn tunnel_startup_reports_progress_and_cloudflared_exit() {
+    let profile = Profile::new();
+    let stub = profile.dir.path().join("cloudflared");
+    fs::write(
+        &stub,
+        r#"#!/bin/sh
+printf '%s\n' 'Thank you for trying Cloudflare Tunnel.' >&2
+printf '%s\n' 'ERR failed to request quick Tunnel: 429 Too Many Requests' >&2
+exit 23
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(profile.dir.path().to_owned())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let (_, page) = url(profile
+        .cmd()
+        .env("PATH", path)
+        .arg("open")
+        .arg(profile.fixture())
+        .output()
+        .unwrap());
+    let review = page.rsplit('/').next().unwrap();
+    let result = profile
+        .cmd()
+        .args(["share", review, "--tunnel"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.contains("retrying (2/3)"));
+    assert!(error.contains("retrying (3/3)"));
+    assert!(error.contains("exit status: 23"), "{error}");
+    assert!(error.contains("429 Too Many Requests"));
+    assert!(!error.contains("Thank you"));
+}
+
+#[test]
+fn tunnel_startup_timeout_does_not_retry() {
+    let profile = Profile::new();
+    let stub = profile.dir.path().join("cloudflared");
+    let attempts = profile.dir.path().join("attempts");
+    fs::write(
+        &stub,
+        r#"#!/bin/sh
+printf '%s\n' "$$" >> "${0%/*}/attempts"
+printf '%s\n' 'Waiting for Cloudflare' >&2
+exec sleep 60
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(profile.dir.path().to_owned())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let (_, page) = url(profile
+        .cmd()
+        .env("PATH", path)
+        .arg("open")
+        .arg(profile.fixture())
+        .output()
+        .unwrap());
+    let review = page.rsplit('/').next().unwrap();
+    let result = profile
+        .cmd()
+        .args(["share", review, "--tunnel"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(
+        error.contains("did not connect within 20 seconds"),
+        "{error}"
+    );
+    assert!(!error.contains("retrying"));
+    let pids = fs::read_to_string(attempts).unwrap();
+    assert_eq!(pids.lines().count(), 1);
+    assert!(
+        !Command::new("kill")
+            .args(["-0", pids.trim()])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    );
 }

@@ -126,6 +126,12 @@ Send the full URL, including its fragment, to the guest. If you use `--pin`, sen
 The invite defaults to seven days. Guests can browse, comment, and reply under the name you assign.
 Each new invite reuses the review's active tunnel. Revoke an invite to block it on the next request.
 
+Before printing the link, Scena checks the new hostname and opens the review shell through Cloudflare.
+If the check gives up after 30 seconds, wait for the address to become reachable before opening the link.
+An early visit can cache a failed DNS lookup. To clear it on macOS, run
+`sudo dscacheutil -flushcache` and `sudo killall -HUP mDNSResponder`.
+On Linux with systemd-resolved, run `resolvectl flush-caches`.
+
 The browser checks for changes every 1.5 seconds while the review is connected. Quick Tunnels do not support
 server-sent events. Cloudflare terminates TLS, so it can see review content and the authorization header.
 [Cloudflare Quick Tunnel limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations)

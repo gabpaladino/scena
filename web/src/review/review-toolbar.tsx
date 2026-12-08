@@ -54,9 +54,9 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
     className="review-toolbar pointer-events-auto flex shrink-0 items-center text-[.875rem]">
     <div className="review-toolbar-tools" inert={!expanded}>
       <div className="flex min-w-0 items-center gap-0.5 whitespace-nowrap [&>*]:max-w-none [&>*]:shrink-0">
-        <IconButton ref={inspectButton} icon="inspect" label="Inspect" tooltip="Inspect" aria-pressed={inspecting}
+        <IconButton ref={inspectButton} icon="comment" label="Comment" tooltip="Comment" aria-pressed={inspecting}
           aria-busy={bridge.modePending} disabled={!canPick && !inspecting} className="min-[360px]:px-2" onClick={onInspect}>
-          <span className="hidden min-[360px]:inline">Inspect</span>
+          <span className="hidden min-[360px]:inline">Comment</span>
         </IconButton>
         {inspecting && <IconButton icon="text" label="Pick text" tooltip="Pick text"
           className="hidden touch:inline-flex" aria-busy={bridge.modePending}

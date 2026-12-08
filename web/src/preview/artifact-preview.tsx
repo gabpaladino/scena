@@ -86,7 +86,8 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
       </div>}
     {selectionAction && selectionBox && <div className="absolute z-[3] w-[116px]"
       style={{ left: selectionBox[0], top: selectionBox[1] }}>
-      <ReviewButton className="review-button-surface inline-flex items-center gap-1 text-[.8125rem] shadow-lift"
+      <ReviewButton aria-label={selectionAction.kind === 'comment' ? 'Comment on selection' : undefined}
+        className="review-button-surface inline-flex items-center gap-1 text-[.8125rem] shadow-lift"
         onMouseDown={event => event.preventDefault()} onClick={selectionAction.activate}>
         {selectionAction.kind === 'comment' ? <><Icon name="comment" />Comment</> : 'Use selection'}
       </ReviewButton>

@@ -6,12 +6,12 @@ The review uses the Amber shell, a collapsible toolbar, and an Inbox with pins o
 
 ## Use the artifact and select a target
 
-With Inspect off, the artifact behaves like an ordinary web page. The reviewer can use its controls, step through a diagram, scroll, or copy text.
+With Comment mode off, the artifact behaves like an ordinary web page. The reviewer can use its controls, step through a diagram, scroll, or copy text.
 
-1. Turn on **Inspect**. Scena draws a translucent highlight and label on the best visible target under the pointer. The highlight moves between targets, or snaps to each one when reduced motion is on. A heading, paragraph, or diagram shape can be selected inside a larger section. A button's icon selects the button itself.
-2. Click, tap, or press Enter on a focusable target to open the comment draft. The click selects the target while Inspect is active. Scroll gestures continue to work.
+1. Turn on **Comment**. Scena draws a translucent highlight and label on the best visible target under the pointer. The highlight moves between targets, or snaps to each one when reduced motion is on. A heading, paragraph, or diagram shape can be selected inside a larger section. A button's icon selects the button itself.
+2. Click, tap, or press Enter on a focusable target to open the comment draft. The click selects the target while Comment mode is active. Scroll gestures continue to work.
 3. To comment on a passage, drag across the text or use the native touch selection handles, then choose **Comment**. On touch, use **Pick text** if the handles are hard to reach. Scena keeps the quote and outlines each line it can measure.
-4. Press Escape to leave Inspect and return focus to the toolbar. Turning Inspect off restores the artifact’s normal controls.
+4. Press Escape to leave Comment mode and return focus to the toolbar. Turning Comment mode off restores the artifact’s normal controls.
 
 ## Follow a conversation
 

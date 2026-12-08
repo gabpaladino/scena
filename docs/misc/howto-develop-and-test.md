@@ -15,7 +15,7 @@ and a fresh browser context reset both Scena and browser state.
 ## Browser smoke test
 
 Run all commands from the repository root. The test opens the built Scena binary's `file://`
-launcher with a fresh profile. It checks browsing, posting a comment from Inspect,
+launcher with a fresh profile. It checks browsing, posting a comment using the toolbar,
 and revealing its target.
 
 ```sh

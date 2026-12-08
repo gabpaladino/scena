@@ -10,7 +10,7 @@ Scena is experimental. Commands, storage formats, and the review interface may c
 
 ## Install or update
 
-Requires Git, stable Rust, Node.js 22.12+, npm, and a C toolchain.
+Requires Git, Rust 1.98+, Node.js 22.12+, npm, and a C toolchain.
 Builds locally on Linux and macOS, on x86-64 and ARM64 (Apple silicon).
 Linux x86-64 is tested; native macOS and ARM64 validation remains pending.
 

@@ -5,9 +5,13 @@ The installer builds from source without sudo. The first build can take several 
 
 ## Build requirements
 
-Install Git, stable Rust, Node.js 22.12 or newer, npm, and a C compiler and linker.
+Install Git, Rust 1.98 or newer, Node.js 22.12 or newer, npm, and a C compiler and linker.
 On macOS, install Xcode Command Line Tools with `xcode-select --install`.
 On Ubuntu, `build-essential` provides the C toolchain.
+
+The installer checks Rust from Scena's temporary checkout before it builds the browser interface.
+A Rust pin in your current project stays in effect for that project. If your default Rust is too old,
+run `rustup update stable` and retry the installer.
 
 The installer accepts Linux and macOS on x86-64 and ARM64. Linux x86-64 is verified
 locally; native macOS and ARM64 validation remains pending.
