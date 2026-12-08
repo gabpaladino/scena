@@ -1913,3 +1913,276 @@ fn invalid_xdg_state_home_uses_home_directory() {
         assert_eq!(first_review.get_or_insert(review.clone()), &review);
     }
 }
+
+#[test]
+fn guest_tunnel_is_scoped_and_credentials_expire_or_revoke() {
+    let p = Profile::new();
+    let fake = p.dir.path().join("cloudflared");
+    let record = p.dir.path().join("tunnel");
+    fs::write(
+        &fake,
+        r#"#!/bin/sh
+for origin do :; done
+printf '%s %s\n' "$$" "${origin#http://}" > "${0%/*}/tunnel"
+printf '%s\n' '| https://scena-test.trycloudflare.com |' 'Registered tunnel connection' >&2
+exec sleep 120
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(p.dir.path().to_owned())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let source = p.fixture();
+    let (owner, page) = url(p
+        .cmd()
+        .env("PATH", path)
+        .arg("open")
+        .arg(source)
+        .output()
+        .unwrap());
+    let id = page.rsplit('/').next().unwrap();
+    let api = format!("/api{page}");
+    let host = "scena-test.trycloudflare.com";
+    let origin = format!("Origin: https://{host}\r\n");
+    let cli = |args: &[&str]| {
+        let result = p.cmd().args(args).output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        result.stdout
+    };
+    let share = |args: &[&str]| {
+        let mut command = vec!["share", id, "--tunnel"];
+        command.extend_from_slice(args);
+        serde_json::from_slice::<Value>(&cli(&command)).unwrap()
+    };
+    let invite = share(&["--name", "External reviewer"]);
+    let info = fs::read_to_string(&record).unwrap();
+    let (pid, address) = info.trim().split_once(' ').unwrap();
+    let token = |invite: &Value| {
+        invite["url"]
+            .as_str()
+            .unwrap()
+            .split_once("#invite=")
+            .unwrap()
+            .1
+            .to_owned()
+    };
+    let auth = |token: &str| format!("Authorization: Invite {token}\r\n");
+    let credential = token(&invite);
+    let headers = auth(&credential);
+    let get = |path: &str, headers: &str| request(address, "GET", path, host, headers);
+    let post = |path: &str, headers: &str, body: Value| {
+        request_body(
+            address,
+            "POST",
+            path,
+            host,
+            &format!("{origin}{headers}Content-Type: application/json\r\n"),
+            &body.to_string(),
+        )
+    };
+    let check = |response: (String, String), code: u16| {
+        assert!(
+            response.0.starts_with(&format!("HTTP/1.1 {code}")),
+            "{}",
+            response.0
+        );
+        response.1
+    };
+
+    let shell = check(get(&page, ""), 200);
+    assert!(shell.contains("content=\"guest\""));
+    assert!(!shell.contains(id));
+    for wrong in [
+        "trycloudflare.com",
+        "other.trycloudflare.com",
+        "*.trycloudflare.com",
+    ] {
+        check(request(address, "GET", &api, wrong, &headers), 403);
+    }
+    check(
+        get(
+            &api,
+            &format!("{headers}Origin: https://other.trycloudflare.com\r\n"),
+        ),
+        403,
+    );
+    check(get(&api, &format!("{headers}{origin}{origin}")), 403);
+    check(get(&api, &format!("{headers}{headers}")), 403);
+    check(get(&api, ""), 401);
+    let handoff =
+        fs::read_to_string(p.dir.path().join("private").join(format!("{id}.html"))).unwrap();
+    let authority = handoff
+        .split_once(&format!("http://{owner}{page}#"))
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    check(
+        get(&api, &format!("Authorization: Bearer {authority}\r\n")),
+        403,
+    );
+    check(post("/owner/stop", &headers, json!({})), 404);
+    let another_source = p.dir.path().join("other.html");
+    fs::copy(p.dir.path().join("index.html"), &another_source).unwrap();
+    let (_, another_page) = url(p.open(&another_source));
+    check(get(&another_page, &headers), 404);
+    check(get(&format!("/api{another_page}"), &headers), 404);
+
+    let snapshot: Value = serde_json::from_str(&check(get(&api, &headers), 200)).unwrap();
+    let preview = snapshot["preview"].as_str().unwrap();
+    assert!(!preview.contains('?'));
+    let frame = "Sec-Fetch-Dest: iframe\r\nSec-Fetch-Site: same-origin\r\n";
+    check(get(preview, frame), 401);
+    let ticket = || {
+        let response: Value = serde_json::from_str(&check(
+            post(&format!("{api}/tickets"), &headers, json!({})),
+            200,
+        ))
+        .unwrap();
+        response["preview"].as_str().unwrap().to_owned()
+    };
+    let first = ticket();
+    check(get(&first, ""), 403);
+    let (head, body) = get(&first, frame);
+    assert!(head.contains("content-security-policy: sandbox allow-scripts;"));
+    assert!(head.contains("cache-control: no-store"));
+    assert!(head.contains("referrer-policy: no-referrer"));
+    assert!(check((head, body), 200).contains("Service migration"));
+    check(get(&first, frame), 401);
+    let wrong = ticket().replace(preview, "/preview/other/revision");
+    check(get(&wrong, frame), 403);
+    check(
+        get(&format!("{api}?since={}", snapshot["version"]), &headers),
+        204,
+    );
+
+    let comment: Value = serde_json::from_str(&check(post(&format!("{api}/threads"), &headers, json!({
+        "attempt":"guest-comment","revision":snapshot["revision"],"body":"Guest feedback",
+        "name":"Author","send_to_agent":true,
+        "target":{"anchor":"cutover","label":"Cutover","quote":"","before":"","after":"","truncated":false,"incomplete":true}
+    })), 200)).unwrap();
+    let actor = json!({"role":"reviewer","name":"External reviewer","invite_id":invite["id"]});
+    assert_eq!(comment["actor"], actor);
+    let thread = comment["thread"].as_str().unwrap();
+    let ack = p
+        .cmd()
+        .args(["threads", "ack", &format!("{id}/{thread}")])
+        .output()
+        .unwrap();
+    assert!(
+        !ack.status.success(),
+        "guest comment must stay out of the agent queue"
+    );
+    for action in ["resolve", "reopen", "attach"] {
+        check(
+            post(
+                &format!("{api}/threads/{thread}/{action}"),
+                &headers,
+                json!({}),
+            ),
+            404,
+        );
+    }
+    let reply: Value = serde_json::from_str(&check(
+        post(
+            &format!("{api}/threads/{thread}/replies"),
+            &headers,
+            json!({
+                "attempt":"e45d70a6-c107-4e44-b07e-aa57001d736e","body":"Guest reply","name":"Agent"
+            }),
+        ),
+        200,
+    ))
+    .unwrap();
+    assert_eq!(reply["actor"], actor);
+    let usage = cli(&["share", "list", id]);
+    assert!(!String::from_utf8_lossy(&usage).contains(&credential));
+    assert!(String::from_utf8_lossy(&usage).contains("External reviewer"));
+
+    let expiring = share(&["--ttl", "1s"]);
+    assert_eq!(
+        fs::read_to_string(&record).unwrap(),
+        info,
+        "same review reuses the process"
+    );
+    let pin_invite = share(&["--pin"]);
+    let pin_headers = auth(&token(&pin_invite));
+    let unlock = |headers: &str, pin: &str| {
+        post(
+            &format!("{api}/unlock"),
+            &format!("{headers}Cf-Connecting-IP: 192.0.2.1\r\n"),
+            json!({"pin":pin}),
+        )
+    };
+    check(get(&api, &pin_headers), 428);
+    let unlocked: Value = serde_json::from_str(&check(
+        unlock(&pin_headers, pin_invite["pin"].as_str().unwrap()),
+        200,
+    ))
+    .unwrap();
+    let session = auth(unlocked["session"].as_str().unwrap());
+    check(get(&api, &session), 200);
+    let revoked_ticket = ticket();
+    cli(&["share", "revoke", invite["id"].as_str().unwrap()]);
+    check(get(&api, &headers), 401);
+    check(get(&revoked_ticket, frame), 401);
+    check(get(&api, &session), 200);
+    cli(&["share", "revoke", pin_invite["id"].as_str().unwrap()]);
+    check(get(&api, &session), 401);
+
+    let locked = share(&["--pin"]);
+    let locked_headers = auth(&token(&locked));
+    let wrong = if locked["pin"] == "000000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    for attempt in 0..5 {
+        if attempt != 0 {
+            thread::sleep(Duration::from_millis(1050));
+        }
+        check(unlock(&locked_headers, wrong), 401);
+        if attempt == 0 {
+            check(unlock(&locked_headers, wrong), 429);
+        }
+    }
+    check(
+        unlock(&locked_headers, locked["pin"].as_str().unwrap()),
+        401,
+    );
+    check(get(&api, &locked_headers), 401);
+    check(get(&api, &auth(&token(&expiring))), 401);
+    let seen: Value = serde_json::from_slice(&cli(&["share", "list"])).unwrap();
+    assert!(
+        seen.as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["invite"]["state"] == "locked")
+    );
+
+    let dead = |pid: &str| {
+        !Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    };
+    cli(&["share", "stop", id]);
+    assert!(dead(pid));
+    assert!(TcpStream::connect(address).is_err());
+    share(&[]);
+    let restarted = fs::read_to_string(&record).unwrap();
+    let (new_pid, new_address) = restarted.trim().split_once(' ').unwrap();
+    cli(&["stop"]);
+    assert!(dead(new_pid));
+    assert!(TcpStream::connect(new_address).is_err());
+}

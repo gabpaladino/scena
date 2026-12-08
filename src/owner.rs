@@ -162,7 +162,8 @@ impl Owner {
     }
 
     async fn post(&self, name: &str, body: &[u8], json: bool) -> Result<String> {
-        timeout(Duration::from_secs(10), async {
+        let seconds = if name.starts_with("share/") { 30 } else { 10 };
+        timeout(Duration::from_secs(seconds), async {
             let mut tx = self.verified_connection().await?;
             let req = Request::builder()
                 .method(Method::POST)

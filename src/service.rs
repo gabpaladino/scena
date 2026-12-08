@@ -1,3 +1,5 @@
+mod guest;
+
 use crate::{
     owner::{Owner, lock_file},
     sources::Sources,
@@ -65,6 +67,7 @@ struct Service {
     observations: broadcast::Sender<(String, String, Observation)>,
     shutdown: watch::Sender<bool>,
     tailnet_links: Mutex<HashMap<String, TailnetLink>>,
+    shares: guest::Shares,
 }
 
 struct TailnetLink {
@@ -338,6 +341,7 @@ async fn preview(
     Path((artifact, revision)): Path<(String, String)>,
     Query(query): Query<PreviewQuery>,
     tailnet: Option<Extension<TailnetPreview>>,
+    guest: Option<Extension<guest::PreviewGranted>>,
     headers: HeaderMap,
 ) -> Response {
     // The parent shell's frame-src policy constrains the frame's own navigations.
@@ -354,7 +358,9 @@ async fn preview(
             .as_deref()
             .is_some_and(|value| value == app.owner.preview_proof(&artifact, &revision))
     };
-    let allowed = if tailnet.is_some() {
+    let allowed = if guest.is_some() {
+        true
+    } else if tailnet.is_some() {
         // Browsers may omit Fetch Metadata on HTTP outside localhost.
         // The scoped listener requires the preview proof even for an iframe.
         (destination.is_none() || destination == Some("iframe")) && valid_proof()
@@ -456,16 +462,21 @@ async fn create(
     State(app): State<App>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    guest: Option<Extension<guest::WriteGranted>>,
     input: Result<Json<Attempt>, JsonRejection>,
 ) -> Response {
-    if !can_write(&app, &id, &headers) {
+    if guest.is_none() && !can_write(&app, &id, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let input = match input {
         Ok(Json(input)) => input,
         Err(e) => return e.into_response(),
     };
-    match app.store.create(&id, input).await {
+    match app
+        .store
+        .create(&id, input, guest.map(|Extension(grant)| grant.0))
+        .await
+    {
         Ok(thread) => {
             let _ = app.updates.send(id);
             Json(thread).into_response()
@@ -614,16 +625,20 @@ async fn reply(
     State(app): State<App>,
     Path((id, thread)): Path<(String, String)>,
     headers: HeaderMap,
+    guest: Option<Extension<guest::WriteGranted>>,
     input: Result<Json<ReplyAttempt>, JsonRejection>,
 ) -> Response {
-    if !can_write(&app, &id, &headers) {
+    if guest.is_none() && !can_write(&app, &id, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let input = match input {
         Ok(Json(input)) => input,
         Err(e) => return json_error(e),
     };
-    let actor = match Actor::author(input.name) {
+    let actor = match guest
+        .map(|Extension(grant)| Ok(grant.0))
+        .unwrap_or_else(|| Actor::author(input.name))
+    {
         Ok(actor) => actor,
         Err(e) => return e.into_response(),
     };
@@ -896,10 +911,12 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
         observations: broadcast::channel(32).0,
         shutdown,
         tailnet_links: Mutex::new(HashMap::new()),
+        shares: guest::Shares::default(),
     });
     let watcher = app.clone();
     tokio::spawn(async move { watcher.sources.run(&watcher.store, source_events).await });
     let routes = review_routes()
+        .merge(guest::owner_routes())
         .route(
             "/owner/identity/{nonce}",
             get(async |State(app): State<App>, Path(nonce): Path<String>| app.owner.proof(&nonce)),
@@ -949,6 +966,7 @@ pub async fn serve(profile: &std::path::Path, detached: bool) -> Result<()> {
             shutdown.send_replace(true);
         })
         .await;
+    app.shares.stop_all().await;
     // Holding owner.lock excludes any successor until this record is gone.
     std::fs::remove_file(profile.join("owner.json"))?;
     Ok(result?)

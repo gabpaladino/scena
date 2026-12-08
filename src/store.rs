@@ -1,3 +1,5 @@
+pub mod invites;
+
 use crate::portable::Document;
 use anyhow::ensure;
 use axum::{
@@ -248,6 +250,8 @@ pub struct Actor {
     role: Role,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    invite_id: Option<String>,
 }
 
 impl Actor {
@@ -259,10 +263,17 @@ impl Actor {
         Self::with_name(Role::Reviewer, name)
     }
 
+    pub fn guest(id: String, label: String) -> Result<Self> {
+        let mut actor = Self::reviewer(Some(label))?;
+        actor.invite_id = Some(id);
+        Ok(actor)
+    }
+
     pub fn agent() -> Self {
         Self {
             role: Role::Agent,
             name: None,
+            invite_id: None,
         }
     }
 
@@ -276,7 +287,11 @@ impl Actor {
         } else {
             None
         };
-        Ok(Self { role, name })
+        Ok(Self {
+            role,
+            name,
+            invite_id: None,
+        })
     }
 
     fn matches_retry(&self, previous: Option<&Self>) -> bool {
@@ -434,6 +449,7 @@ impl Store {
             .await?;
         let mut tx = pool.begin().await?;
         sqlx::raw_sql(SCHEMA).execute(&mut *tx).await?;
+        sqlx::raw_sql(invites::SCHEMA).execute(&mut *tx).await?;
         // Pre-Inspect databases keep their original attempt payload untouched.
         let upgraded: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('threads') WHERE name='attachment_revision')"
@@ -446,17 +462,37 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
-        for (table, column, definition) in [
-            ("threads", "actor", "TEXT"),
-            ("threads", "status_actor", "TEXT"),
-            ("threads", "status_version", "INTEGER NOT NULL DEFAULT 0"),
-            ("threads", "send_to_agent", "INTEGER NOT NULL DEFAULT 0"),
+        for (table, column, migration) in [
+            (
+                "threads",
+                "actor",
+                "ALTER TABLE threads ADD COLUMN actor TEXT",
+            ),
+            (
+                "threads",
+                "status_actor",
+                "ALTER TABLE threads ADD COLUMN status_actor TEXT",
+            ),
+            (
+                "threads",
+                "status_version",
+                "ALTER TABLE threads ADD COLUMN status_version INTEGER NOT NULL DEFAULT 0",
+            ),
+            (
+                "threads",
+                "send_to_agent",
+                "ALTER TABLE threads ADD COLUMN send_to_agent INTEGER NOT NULL DEFAULT 0",
+            ),
             (
                 "threads",
                 "agent_acknowledged",
-                "INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE threads ADD COLUMN agent_acknowledged INTEGER NOT NULL DEFAULT 0",
             ),
-            ("replies", "actor", "TEXT"),
+            (
+                "replies",
+                "actor",
+                "ALTER TABLE replies ADD COLUMN actor TEXT",
+            ),
         ] {
             let exists: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)",
@@ -466,19 +502,9 @@ impl Store {
             .fetch_one(&mut *tx)
             .await?;
             if !exists {
-                sqlx::query(&format!(
-                    "ALTER TABLE {table} ADD COLUMN {column} {definition}"
-                ))
-                .execute(&mut *tx)
-                .await?;
+                sqlx::query(migration).execute(&mut *tx).await?;
             }
         }
-        sqlx::query(
-            "CREATE INDEX IF NOT EXISTS pending_agent_requests ON threads(review)
-             WHERE send_to_agent=1 AND agent_acknowledged=0",
-        )
-        .execute(&mut *tx)
-        .await?;
         tx.commit().await?;
         Ok(Self(pool))
     }
@@ -550,8 +576,19 @@ impl Store {
         Ok((html, offset as usize))
     }
 
-    pub async fn create(&self, review: &str, input: Attempt) -> Result<Thread> {
-        let actor = Actor::author(input.name)?;
+    pub async fn create(
+        &self,
+        review: &str,
+        mut input: Attempt,
+        guest: Option<Actor>,
+    ) -> Result<Thread> {
+        let actor = match guest {
+            Some(actor) => {
+                input.send_to_agent = false;
+                actor
+            }
+            None => Actor::author(input.name)?,
+        };
         self.create_thread(
             review,
             NewThread {
@@ -1039,6 +1076,7 @@ mod tests {
                 serde_json::from_value(json!({"revision":revision,"target":target,
             "body":"body","attempt":"existing"}))
                 .unwrap(),
+                None,
             )
             .await
             .unwrap();

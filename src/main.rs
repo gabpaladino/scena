@@ -46,8 +46,60 @@ enum Operation {
         #[arg(long)]
         write: bool,
     },
+    /// Share one review with guests through a Cloudflare Quick Tunnel.
+    #[command(
+        subcommand_precedence_over_arg = true,
+        args_conflicts_with_subcommands = true
+    )]
+    Share {
+        #[command(subcommand)]
+        command: Option<ShareCommand>,
+        #[arg(requires = "tunnel")]
+        review: Option<Uuid>,
+        /// Start or reuse the review's Quick Tunnel.
+        #[arg(long, requires = "review")]
+        tunnel: bool,
+        /// Attribute this guest's posts to this label.
+        #[arg(long, requires = "review")]
+        name: Option<String>,
+        /// Require a separately shared six-digit PIN.
+        #[arg(long, requires = "review")]
+        pin: bool,
+        /// Invite lifetime (for example 7d, 24h, 30m, or 60s).
+        #[arg(long, requires = "review", value_parser = share_ttl)]
+        ttl: Option<i64>,
+    },
     Serve,
     Stop,
+}
+
+#[derive(Subcommand)]
+enum ShareCommand {
+    /// List invite metadata and the current tunnel URL.
+    List { review: Option<Uuid> },
+    /// Revoke one invite and its sessions.
+    Revoke { invite: Uuid },
+    /// Stop this review's Quick Tunnel.
+    Stop { review: Uuid },
+}
+
+fn share_ttl(value: &str) -> std::result::Result<i64, String> {
+    let invalid = || "use a positive lifetime up to 365d, with suffix s, m, h, or d".to_owned();
+    let (index, _) = value.char_indices().next_back().ok_or_else(invalid)?;
+    let (amount, suffix) = value.split_at(index);
+    let scale = match suffix {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86400,
+        _ => return Err(invalid()),
+    };
+    amount
+        .parse::<i64>()
+        .ok()
+        .and_then(|amount| amount.checked_mul(scale))
+        .filter(|seconds| (1..=365 * 86400).contains(seconds))
+        .ok_or_else(invalid)
 }
 
 #[derive(Subcommand)]
@@ -192,6 +244,50 @@ async fn main() -> Result<()> {
             println!("{result}");
         }
         Operation::Stop => owner::stop(&profile).await?,
+        Operation::Share {
+            command,
+            review,
+            tunnel,
+            name,
+            pin,
+            ttl,
+        } => {
+            let owner = owner::start(&profile).await?;
+            match command {
+                Some(ShareCommand::List { review }) => {
+                    let query = review
+                        .map(|review| format!("?review={review}"))
+                        .unwrap_or_default();
+                    println!("{}", owner.operation(&format!("shares{query}"), b"").await?);
+                }
+                Some(ShareCommand::Revoke { invite }) => {
+                    owner
+                        .operation(&format!("shares/{invite}/revoke"), b"")
+                        .await?;
+                }
+                Some(ShareCommand::Stop { review }) => {
+                    owner
+                        .operation(&format!("shares/{review}/stop"), b"")
+                        .await?;
+                }
+                None => {
+                    let review = review
+                        .filter(|_| tunnel)
+                        .context("expected scena share <review> --tunnel")?;
+                    eprintln!(
+                        "Cloudflare Quick Tunnels are for testing and have no uptime guarantee."
+                    );
+                    let result = owner
+                        .operation_json(
+                            &format!("share/{review}"),
+                            json!({"name": name.unwrap_or_else(|| "Guest".into()), "pin": pin,
+                            "ttl":ttl.unwrap_or(7 * 86400)}),
+                        )
+                        .await?;
+                    println!("{result}");
+                }
+            }
+        }
         Operation::Tailnet { review, write } => {
             let node = tailnet::local_node().await?;
             let owner = owner::start(&profile).await?;

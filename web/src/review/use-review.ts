@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { isRecord, validTarget } from '../preview/preview-protocol'
+import { discardGuestSession, guest, guestHeaders } from './guest-access'
 import type { Target } from '../preview/preview-protocol'
 
-export type Actor = { role: 'author' | 'agent' | 'reviewer', name?: string }
+export type Actor = { role: 'author' | 'agent' | 'reviewer', name?: string, invite_id?: string }
 export const actorRoles: Record<Actor['role'], string> = { author: 'Author', agent: 'Agent', reviewer: 'Reviewer' }
 
 export type Thread = {
@@ -66,17 +67,19 @@ function validSnapshot(value: unknown): value is Omit<Snapshot, 'threads'> & { t
 
 const api = '/api' + location.pathname
 // The owner supplies a review-scoped capability in the launch URL fragment.
-if (/^#[0-9a-f]{64}$/.test(location.hash)) {
+if (!guest && /^#[0-9a-f]{64}$/.test(location.hash)) {
   sessionStorage.setItem(api, location.hash.slice(1))
   history.replaceState(null, '', location.pathname)
 }
 const authority = sessionStorage.getItem(api)
-export const canWrite = !!authority
+export const canWrite = guest || !!authority
 export const readOnly = !canWrite && document.querySelector('meta[name="scena-access"]')?.getAttribute('content') === 'tailnet'
 
 export function writeReview(path: string, payload?: object) {
   const headers = new Headers({ 'Content-Type': 'application/json' })
-  if (authority) headers.set('Authorization', 'Bearer ' + authority)
+  const invite = guestHeaders()
+  if (guest && invite) headers.set('Authorization', invite.Authorization)
+  if (!guest && authority) headers.set('Authorization', 'Bearer ' + authority)
   return fetch(api + path, {
     method: 'POST',
     signal: AbortSignal.timeout(5000),
@@ -89,19 +92,52 @@ export function useReview(onObserve: (data: unknown) => void) {
   const [review, setReview] = useState<Snapshot>()
   const [connection, setConnection] = useState('')
   const observe = useEffectEvent(onObserve)
+  const [access, setAccess] = useState<'pin' | 'denied'>()
+  const version = useRef<number>(undefined)
 
-  const refresh = useCallback(async () => {
-    const response = await fetch(api, { signal: AbortSignal.timeout(5000) })
+  const refresh = useCallback(async (poll = false) => {
+    const target = guest && poll && version.current !== undefined ? api + '?since=' + version.current : api
+    const request = () => fetch(target, { signal: AbortSignal.timeout(5000), headers: guestHeaders() })
+    let response = await request()
+    if (guest && response.status === 401 && discardGuestSession()) response = await request()
+    if (guest && (response.status === 401 || response.status === 403 || response.status === 428)) {
+      version.current = undefined
+      setReview(undefined)
+      setAccess(response.status === 428 ? 'pin' : 'denied')
+      return
+    }
     if (!response.ok) throw Error()
+    if (response.status === 204) {
+      setConnection('')
+      return
+    }
     const next: unknown = await response.json()
     if (!validSnapshot(next)) throw Error()
     const snapshot: Snapshot = { ...next, threads: next.threads.map(thread => ({ ...thread, replies: thread.replies ?? [] })) }
+    version.current = Math.max(version.current ?? 0, snapshot.version)
     setReview(previous => previous && previous.version > snapshot.version ? previous : snapshot)
     setConnection('')
     return snapshot
   }, [])
 
   useEffect(() => {
+    if (guest) {
+      if (access) return
+      let stopped = false
+      let retry: number | undefined
+      async function poll() {
+        let delay = 1500
+        try {
+          await refresh(true)
+        } catch {
+          if (!stopped) setConnection('Reconnecting to review')
+          delay = 4000
+        }
+        if (!stopped) retry = window.setTimeout(poll, delay)
+      }
+      void poll()
+      return () => { stopped = true; clearTimeout(retry) }
+    }
     let stopped = false
     let retry: number | undefined
     let syncing = false
@@ -136,11 +172,11 @@ export function useReview(onObserve: (data: unknown) => void) {
       clearTimeout(retry)
       events.close()
     }
-  }, [refresh])
+  }, [refresh, access])
 
   function reportUnavailable() {
     setConnection('Review unavailable')
   }
 
-  return { review, connection, refresh, reportUnavailable }
+  return { review, connection, refresh, reportUnavailable, access, unlocked: () => setAccess(undefined) }
 }

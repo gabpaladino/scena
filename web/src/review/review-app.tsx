@@ -13,6 +13,7 @@ import { ReviewButton } from '../ui/review-controls'
 import { ReviewToolbar, statusText } from './review-toolbar'
 import { DisplayNameDialog, useReviewIdentity } from './review-identity'
 import { canWrite, readOnly, useReview, writeReview } from './use-review'
+import { guest, GuestGate, useGuestPreview } from './guest-access'
 import type { Thread } from './use-review'
 
 type View = { page: 'closed' | 'list' | 'compose' } |
@@ -22,7 +23,7 @@ const emptySpace: PreviewSpace = { width: 0, height: 0, covers: [] }
 const phoneLayout = '(max-width: 660px), (pointer: coarse) and (max-height: 500px)'
 
 export function ReviewApp() {
-  const { review, connection, refresh, reportUnavailable } = useReview(data => preview.observe(data, review))
+  const { review, connection, refresh, reportUnavailable, access, unlocked } = useReview(data => preview.observe(data, review))
   const identity = useReviewIdentity()
   const [view, setView] = useState<View>({ page: 'closed' })
   const [expanded, setExpanded] = useState(false)
@@ -82,14 +83,15 @@ export function ReviewApp() {
     onBrowse: finishInspect,
     onPick: openComment,
     onObservation: ({ request, revision, status }) => {
-      if (canWrite) void writeReview('/observations/' + request, { revision, status }).catch(() => {})
+      if (!guest && canWrite) void writeReview('/observations/' + request, { revision, status }).catch(() => {})
     },
   })
+  const previewSrc = useGuestPreview(preview.closed ? undefined : review?.preview, preview.generation)
   const ready = !preview.closed && preview.phase.state === 'ready'
   const drawer = view.page === 'list' || view.page === 'compose' ||
     !!thread && (view.page === 'conversation' || view.page === 'replace')
   const inspecting = preview.mode !== 'browse'
-  const showIdentity = !readOnly && !!review && identity.editing && view.page === 'closed' && !inspecting
+  const showIdentity = !guest && !readOnly && !!review && identity.editing && view.page === 'closed' && !inspecting
   const canPick = canWrite && ready && !pending && !composer.pending && !composer.attempt
   const draftAvailable = !!(composer.body || composer.attempt || composer.sendToAgent || validPick)
   const undoThread = review?.threads.find(thread => thread.thread === undo?.thread)
@@ -407,6 +409,8 @@ export function ReviewApp() {
     {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, undo.version)}>Undo</ReviewButton>}
   </div>
 
+  if (guest && access) return <GuestGate access={access} onUnlock={unlocked} />
+
   return <main ref={shell} className="review-shell" onKeyDown={onEscape}>
     <div ref={stage} className="relative isolate min-h-0 flex-1">
       <span role="status" data-review-occluder={status === 'Ready' ? undefined : true}
@@ -414,7 +418,7 @@ export function ReviewApp() {
           'pointer-events-none absolute top-2 right-2 z-[6] max-w-[calc(100%-16px)] rounded-surface border border-solid border-border bg-panel px-2 py-1 text-xs text-muted shadow-lift [overflow-wrap:anywhere]'}>
         {status}
       </span>
-      <ArtifactPreview src={review?.preview} bridge={preview} threads={numbered} activeThread={selected}
+      <ArtifactPreview src={previewSrc} bridge={preview} threads={numbered} activeThread={selected}
         space={space} showPins={!inspecting && view.page !== 'compose' && view.page !== 'replace'}
         selectionAction={canPick && inspecting && preview.selection ? {
           kind: view.page === 'pick-replacement' ? 'replacement' : 'comment', activate: () => openComment(preview.selection),

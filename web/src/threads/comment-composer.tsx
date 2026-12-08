@@ -1,3 +1,4 @@
+import { guest } from '../review/guest-access'
 import { useRef, useState } from 'react'
 import { requestId } from '../request-id'
 import { isRecord, validTarget } from '../preview/preview-protocol'
@@ -57,7 +58,7 @@ export function useCommentComposer({ name, pick, clearPick, onPosted, refresh, r
     if (!canSubmit || posting.current) return
     const label = manualLabel.trim()
     const payload = attempt ?? (pick && {
-      attempt: requestId(), body, revision: pick.revision, name, send_to_agent: sendToAgent,
+      attempt: requestId(), body, revision: pick.revision, name, send_to_agent: !guest && sendToAgent,
       target: label ? { ...pick.target, label, incomplete: true as const } : pick.target,
     })
     if (!payload) return
@@ -131,7 +132,7 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
         Remove {excess} {excess === 1 ? 'character' : 'characters'} to post.
       </small>}
       <div className={composerActions}>
-        <div className="min-w-0 flex-1 phone:basis-full">
+        {!guest && <div className="min-w-0 flex-1 phone:basis-full">
           <label className="flex w-fit cursor-pointer items-center gap-1.5 py-1 text-sm has-disabled:cursor-default has-disabled:text-muted touch:min-h-11">
             <input type="checkbox" className="m-0 size-4 accent-action focus-visible:outline-offset-2"
               checked={sendToAgent} disabled={readOnly}
@@ -142,7 +143,7 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
           {sendToAgent && <p id="send-to-agent-help" className="m-0 mb-1 text-xs text-muted">
             Queues even when no agent is watching.
           </p>}
-        </div>
+        </div>}
         <ReviewButton type="submit" primary className="min-h-12 text-sm" disabled={!canSubmit}>
           {attempt ? 'Retry comment' : 'Post comment'}
         </ReviewButton>

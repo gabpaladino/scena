@@ -109,6 +109,32 @@ Omit `--write` to get a read-only link you can share. Devices that can reach
 the Tailscale port can read that review. Both links expire when you stop
 Scena. After a restart, run the command again for a new link.
 
+## Invite a guest through a Quick Tunnel
+
+Install `cloudflared` on the machine that owns the review and make it available on `PATH`.
+Quick Tunnels work without a Cloudflare account. They are intended for testing and have no uptime guarantee.
+
+```sh
+scena open ./proposal.html --no-browser
+scena share REVIEW_ID --tunnel --name "Ana" --pin --ttl 7d
+scena share list REVIEW_ID
+scena share revoke INVITE_ID
+scena share stop REVIEW_ID
+```
+
+Send the full URL, including its fragment, to the guest. If you use `--pin`, send the PIN through a second channel.
+The invite defaults to seven days. Guests can browse, comment, and reply under the name you assign.
+Each new invite reuses the review's active tunnel. Revoke an invite to block it on the next request.
+
+The browser checks for changes every 1.5 seconds while the review is connected. Quick Tunnels do not support
+server-sent events. Cloudflare terminates TLS, so it can see review content and the authorization header.
+[Cloudflare Quick Tunnel limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations)
+
+`scena share stop` stops one tunnel. `scena stop` stops every tunnel in the profile.
+A fresh tunnel uses a new hostname. `scena share list` shows the current review URL, invite state,
+and UTC timestamps as Unix seconds. Scena stores invite hashes, so it can only print the full link when it creates
+the invite. After a restart, issue a fresh link or append the fragment from the original link to the new URL.
+
 ## Review storage
 
 Scena leaves source HTML in place. It stores review state in `SCENA_PROFILE`,

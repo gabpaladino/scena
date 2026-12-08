@@ -4,6 +4,7 @@ import type { ReactNode, Ref, RefObject } from 'react'
 import { targetStates } from '../preview/use-preview-bridge'
 import type { TargetGeometry } from '../preview/preview-protocol'
 import { menuItem, menuPopup } from '../review/review-toolbar'
+import { guest } from '../review/guest-access'
 import { actorRoles, readOnly } from '../review/use-review'
 import type { Actor, Snapshot, Thread } from '../review/use-review'
 import { buttonClass, Icon, IconButton, ReviewButton } from '../ui/review-controls'
@@ -85,7 +86,7 @@ export function ThreadPanel({ pane, size, modal, feedback, drawerRef, headingRef
         {title}
       </h1>
       {pane.page === 'conversation' && <>
-        {!readOnly && <ResolveButton thread={pane.thread} pending={pane.pending} onClick={pane.onLifecycle} />}
+        {!guest && !readOnly && <ResolveButton thread={pane.thread} pending={pane.pending} onClick={pane.onLifecycle} />}
         <ThreadActions {...pane} canWrite={canWrite} container={modal ? drawerRef : undefined} />
       </>}
       <IconButton className="hidden phone:inline-flex" icon={size === 'expanded' ? 'down' : 'up'}
@@ -173,7 +174,7 @@ function ThreadActions({ thread, review, canWrite, canReplace, container, onCopy
         <Menu.Popup className={menuPopup}>
           <Menu.Item className={menuItem} onClick={onReveal}>Show on artifact</Menu.Item>
           <Menu.Item className={menuItem} onClick={() => onCopy(review.review + '/' + thread.thread)}>Copy reference</Menu.Item>
-          {canWrite &&
+          {!guest && canWrite &&
             <Menu.Item className={menuItem} disabled={!canReplace} onClick={onReplace}>Replace attachment</Menu.Item>
           }
         </Menu.Popup>
@@ -211,7 +212,7 @@ const displayDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'n
 
 function Message({ body, date, actor, reply = false }: { body: string, date: string, actor?: Actor, reply?: boolean }) {
   const timestamp = new Date(date)
-  const role = actorRoles[actor?.role ?? 'reviewer']
+  const role = actor?.invite_id ? 'Guest' : actorRoles[actor?.role ?? 'reviewer']
   const name = actor?.name || role
   return <div className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-2 last:mb-0">
     <span aria-hidden="true" className={'grid size-7 place-items-center rounded-control text-[.6875rem] font-bold text-action ' +
