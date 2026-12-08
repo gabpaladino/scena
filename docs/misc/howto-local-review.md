@@ -55,10 +55,55 @@ without Scena or a network connection.
 
 ## Send a comment to your agent
 
-Open the artifact with your agent and ask it to watch the review in the
-background. Wait for the agent to confirm the watch. In the comment composer,
-select **Send to agent** and post. The checkbox starts unchecked for
-each new comment. Scena queues the request even if the agent is offline.
+Open the artifact with your agent and ask it to watch the review. In the
+comment composer, select **Send to agent** and post. The checkbox starts
+unchecked for each new comment. Scena queues the request even if the agent
+is offline.
+
+### Watch from the same conversation
+
+Use the same Scena profile to open, watch, read, and acknowledge a review.
+The host owns the link between the review and the session that opened it.
+The example uses `jq` to read the ID.
+
+```sh
+review=$(scena open ./proposal.html --no-browser --json)
+review_id=$(printf '%s\n' "$review" | jq -er 'select(.schema_version == 1) | .review_id')
+scena threads watch "$review_id" --follow
+```
+
+`open --json` prints one object with `schema_version` (currently 1),
+`review_id`, `review_url`, `launcher_url`, and `source_path`. The review URL
+opens the local review. Keep the launcher URL private because its file grants
+write access. The source path is display text. You can also reopen by ID with
+`scena open --review "$review_id" --no-browser --json`.
+Omit `--no-browser` to let Scena launch the browser.
+
+Run the watch command in the host's monitor or in an integration that reads
+stdout and routes events to the captured session ID. Claude Code Monitor is
+one example. It has a time limit. Renew it if the review is still active.
+A host that only reports on command completion can use `watch` without
+`--follow` and restart it after each acknowledgment.
+[Claude Code Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool)
+
+The stream prints and flushes one line per delivery. While it waits, it
+produces no output and makes no model calls. Each line has this shape:
+
+```json
+{"schema_version":1,"thread":"<review-id>/<thread-id>"}
+```
+
+Read the comment with `scena threads show REF --json`. Run
+`scena threads ack REF` after handling it. The oldest pending thread
+blocks the next delivery until the acknowledgment. A restarted watch can
+emit the same reference again. Use one consumer per review and the thread
+UUID as the first reply's `--attempt` to avoid duplicate replies.
+
+A terminal can display the reference. The host needs an input channel to
+deliver it to an idle conversation. If delivery is unavailable, leave the
+request queued and retrieve it with `watch` when you are ready.
+
+### Run an unattended dispatcher
 
 Run a background dispatcher on the machine that owns the review. Select
 `codex`, `cursor`, `claude`, or `opencode`, using a CLI that is signed in:
@@ -77,13 +122,6 @@ run a noninteractive continuation. Give the selected session permission to
 run the Scena commands it needs. It loads the conversation with `threads show`,
 replies when useful, and finishes with `threads ack`.
 
-A Claude Code conversation can also use Monitor with
-`scena threads watch "$review_id" --follow`. Renew Monitor when it expires.
-A host that only reports when a command ends can run `threads watch` without
-`--follow`, then start it again after each acknowledgment.
-[Claude Code Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool)
-· [Codex queue](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)
-
 For another agent, pass a local command after `--`. It receives the review
 request on stdin and the reference in `SCENA_THREAD`. It returns reply text
 on stdout, or `SCENA_NO_REPLY` to acknowledge without posting. Scena starts
@@ -94,6 +132,7 @@ The log path it prints tells you which requests it handled. If a command fails,
 the dispatcher stops with the request pending. Fix the problem and start it
 again. For an existing conversation, check whether it already received the
 request before relaunching. A stopped Scena owner also stops the dispatcher.
+[Codex queue](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)
 
 ## Read a review on another device
 
