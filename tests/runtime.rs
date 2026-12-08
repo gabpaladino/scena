@@ -118,6 +118,47 @@ fn get(host: &str, path: &str) -> (String, String) {
     res
 }
 #[test]
+fn open_json_reports_the_same_review_for_a_source_and_an_id() {
+    let p = Profile::new();
+    let source = p.fixture();
+    let (host, path) = url(p.open(&source));
+    let review_id = path.strip_prefix("/reviews/").unwrap();
+    let opened = p
+        .cmd()
+        .args(["open", "--json", "--no-browser"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    let reopened = p
+        .cmd()
+        .args(["open", "--review", review_id, "--json", "--no-browser"])
+        .output()
+        .unwrap();
+    for output in [&opened, &reopened] {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let metadata: Value = serde_json::from_slice(&opened.stdout).unwrap();
+    assert_eq!(
+        metadata,
+        serde_json::from_slice::<Value>(&reopened.stdout).unwrap()
+    );
+    assert_eq!(metadata["schema_version"], 1);
+    assert_eq!(metadata["review_id"], review_id);
+    assert_eq!(metadata["review_url"], format!("http://{host}{path}"));
+    assert_eq!(
+        metadata["source_path"],
+        source.canonicalize().unwrap().to_str().unwrap()
+    );
+    let launcher = url::Url::parse(metadata["launcher_url"].as_str().unwrap()).unwrap();
+    let handoff = fs::read_to_string(launcher.to_file_path().unwrap()).unwrap();
+    assert!(handoff.contains(&format!("location.replace(\"http://{host}{path}#")));
+}
+
+#[test]
 fn detached_handoff_and_delivery() {
     let p = Profile::new();
     let source = p.fixture();

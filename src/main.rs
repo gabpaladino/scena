@@ -35,6 +35,9 @@ enum Operation {
         /// Print the private launcher link without launching the desktop browser.
         #[arg(long)]
         no_browser: bool,
+        /// Print the review details as JSON.
+        #[arg(long)]
+        json: bool,
     },
     Threads {
         #[command(subcommand)]
@@ -316,6 +319,7 @@ async fn main() -> Result<()> {
             file_or_folder,
             review,
             no_browser,
+            json,
         } => {
             let owner = owner::start(&profile).await?;
             let body = if let Some(id) = review {
@@ -337,16 +341,30 @@ async fn main() -> Result<()> {
             let handoff = PathBuf::from(std::ffi::OsString::from_vec(review.launcher));
             let browser_url = url::Url::from_file_path(&handoff)
                 .map_err(|_| anyhow::anyhow!("invalid browser handoff path"))?;
-            let mut display = String::new();
-            for ch in review.source.chars() {
-                if ch.is_control() {
-                    display.extend(ch.escape_default());
-                } else {
-                    display.push(ch);
+            let review_url = format!("{}/reviews/{id}", owner.origin());
+            if json {
+                println!(
+                    "{}",
+                    json!({
+                        "schema_version": 1,
+                        "review_id": id,
+                        "review_url": review_url,
+                        "launcher_url": browser_url.as_str(),
+                        "source_path": review.source,
+                    })
+                );
+            } else {
+                let mut display = String::new();
+                for ch in review.source.chars() {
+                    if ch.is_control() {
+                        display.extend(ch.escape_default());
+                    } else {
+                        display.push(ch);
+                    }
                 }
+                println!("Review {id}\n{browser_url}\nSource {display}");
+                println!("Review URL {review_url}");
             }
-            println!("Review {id}\n{browser_url}\nSource {display}");
-            println!("Review URL {}/reviews/{id}", owner.origin());
             std::io::stdout().flush()?;
             if !no_browser && std::env::var_os("SCENA_NO_BROWSER").is_none() {
                 let opener = if cfg!(target_os = "macos") {

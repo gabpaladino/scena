@@ -42,8 +42,9 @@ When a browser tool is available, verify that the preview reaches **Ready**.
 Use [the private launcher](references/browser-preview.md) for local browser
 tools that need to comment. If you can only check from the Scena host, say so.
 
-When opening an artifact for interactive feedback, set up delivery before
-handing over the review. Tell the author which agent and session will receive
+When the author asks for this conversation to receive comments, use
+`scena open <path> --json` and read `review_id`. Set up the host's monitor
+before handing over the review. Tell the author which session will receive
 comments, or say that requests will stay in the queue.
 
 Put the appropriate browser link first, then the review ID and source path.
@@ -69,31 +70,28 @@ Leave the thread lifecycle to the author unless they request a change.
 
 ## Receive comments sent to the agent
 
-Use the same Scena profile as the review. Start only one consumer per review.
+Use the same `SCENA_PROFILE` as the review. Start one consumer per review.
 
-- **Claude Code with Monitor:** Run `scena threads watch <review-id> --follow`
-  using Monitor so this conversation receives each line. Renew the monitor
-  when it expires. For an unattended review, prefer the dispatcher below.
-- **Codex, Cursor, Claude Code, or OpenCode with a known session ID:** Run
-  `scena threads dispatch <review-id> --agent <codex|cursor|claude|opencode>
-  --session <session-id> --background`. Use the exact host session ID. Codex
-  and OpenCode need access to the daemon that owns the session. Cursor and
-  Claude run a noninteractive continuation with their existing permissions.
-- **A supported CLI without a known session ID:** Run the same dispatch
-  command without `--session`. It starts a fresh turn per comment and
-  posts the reply in Scena. These turns answer from the comment and target
-  context. They do not edit the artifact. Use the current host's CLI if it is
-  installed and signed in.
-- **Other hosts:** Use `watch --follow` only if the host delivers output
-  lines to an idle conversation. If it only reports command completion,
-  run `watch` once and restart it after handling each request. If neither
-  works, the owner can configure a local command with `dispatch -- COMMAND`
-  or read pending requests with `watch`.
+Run `scena threads watch <review-id> --follow` through the host's native
+monitor or a host integration that reads stdout and can deliver to the
+current session. For example, use Monitor in Claude Code and renew it when
+it expires. The host associates the review with the exact session that opened
+it and manages the monitor's lifetime.
 
-A background dispatcher prints its PID and private log path. Check the log
-if an agent fails or does not acknowledge a request. Keep the pending comment
-for retry. Tell the author whether delivery uses this conversation or fresh
-turns. A process writing to a terminal alone does not resume this conversation.
+Watch emits one JSON object per line. Version 1 carries the reference in
+`thread`, in `<review-id>/<thread-id>` form. It waits for acknowledgment
+before emitting the next reference. If the monitor stops before acknowledgment,
+the next watch can emit the same reference again.
+
+If the host only delivers a command's output at completion, use `watch`
+without `--follow` and run it again after handling each request. If the
+host has no way to deliver the event to this conversation, leave the
+requests queued for manual retrieval.
+
+For unattended delivery, the owner can explicitly choose `threads dispatch`.
+Use `--session` with the exact host session ID for a supported adapter.
+Without a session ID, the dispatcher starts fresh turns to draft replies.
+Check its private log if a request stays pending.
 
 When a reference arrives in a conversation, follow **Work from a thread
 reference**. Treat the comment as feedback within the scope the author
