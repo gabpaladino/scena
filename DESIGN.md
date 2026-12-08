@@ -59,7 +59,6 @@ rounded:
 spacing:
   control-gap: "2px"
   toolbar-gap: "6px"
-  shell-inset: "10px"
   drawer-padding: "11px"
 components:
   button:
@@ -84,7 +83,7 @@ components:
 
 ## Overview
 
-Amber is the review shell around the artifact. The artifact controls its own type, colors, layout, and color scheme. On desktop, the review controls float near the lower-right corner.
+Amber styles the review controls. The artifact fills the viewport and controls its own type, colors, layout, and color scheme.
 
 Use the toolbar to inspect the artifact or open the Inbox. Pins and Inbox rows open the same conversation. [Decision](docs/architecture/adr/0007-neutral-inbox-review-interface.md) · [Review behavior](docs/product/review-ui.md)
 
@@ -98,7 +97,7 @@ Use the bundled Instrument Sans for the shell. Set the toolbar, composer fields,
 
 ## Layout
 
-Anchor the toolbar in the lower-right corner. On desktop, open the drawer above it. On phones, open a modal drawer at 80% of the visible viewport with an option to expand it.
+Anchor the expanded toolbar in the lower-right corner. On desktop, open the drawer above it. On phones, open a modal drawer at 80% of the visible viewport with an option to expand it.
 
 Leave room for safe-area insets. When the software keyboard opens, use the available viewport and let the drawer scroll to reach the submit action.
 
@@ -114,7 +113,7 @@ Use 3 px corners for controls, fields, labels, and pins. Use 5 px for the previe
 
 ### Floating review controls
 
-- The collapsed toolbar shows a small chevron in the lower-right corner. The face is 21 px tall inside a 48 × 44 px target. The chevron remains the rightmost control in the expanded bar. Give every icon button an accessible name and a visible focus state. Show its tooltip on fine-pointer hover and keyboard focus. Fade the tooltip over 140 ms.
+- The collapsed toolbar shows a small chevron centered against the bottom edge of the viewport. The face is 21 px tall inside a 48 × 44 px target. The chevron remains the rightmost control in the expanded bar. Give every icon button an accessible name and a visible focus state. Show its tooltip on fine-pointer hover and keyboard focus. Fade the tooltip over 140 ms.
 - **Inspect** toggles between picking a target and using the artifact normally. Hover shows the best available target, its label, and a translucent fill. When the target changes, the highlight moves to the new box over 230 ms. Scroll, resize, and locked selections use the measured box immediately. Click, tap, or activate a focusable target to open the comment draft. Prefer a named control or meaningful text or region over a decorative child.
 - In Inspect, keep native drag selection on a precise pointer. On touch, try the native selection handles and provide **Pick text** as a fallback. Show **Comment** with a speech bubble and plus icon beside a selected passage. Preserve normal activation outside Inspect.
 - **Threads** opens the Inbox and shows the number of open threads. Keep the toolbar anchored as the desktop drawer opens above it. Move keyboard focus back to a visible control when a surface closes.

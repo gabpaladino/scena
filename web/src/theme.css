@@ -87,15 +87,11 @@
     height: var(--shell-height, 100dvh);
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: max(4px, env(safe-area-inset-top))
-      max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
-      max(10px, env(safe-area-inset-left));
   }
 
   .review-dock {
     position: absolute;
-    inset: auto 14px 12px auto;
+    inset: auto max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
     z-index: 5;
     display: flex;
     flex-direction: column;
@@ -103,6 +99,12 @@
     gap: 6px;
     max-width: calc(100% - 28px);
     pointer-events: none;
+  }
+
+  .review-dock[data-expanded="false"] {
+    inset: auto 0 0;
+    align-items: center;
+    max-width: none;
   }
 
   .review-toolbar { order: 1; }
@@ -306,11 +308,10 @@
   .identity-popup[data-ending-style] { transition-duration: var(--motion-exit); }
 
   @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) {
-    .review-shell {
-      padding-right: max(5px, env(safe-area-inset-right));
-      padding-left: max(5px, env(safe-area-inset-left));
+    .review-dock {
+      inset: auto max(4px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) auto;
+      max-width: calc(100% - 8px);
     }
-    .review-dock { inset: auto 4px 6px auto; max-width: calc(100% - 8px); }
     .inbox-drawer:modal {
       --phone-drawer-height: calc(var(--shell-height, 100dvh) * .8);
       position: fixed;

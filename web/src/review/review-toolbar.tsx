@@ -87,7 +87,7 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
     </>}
     <IconButton ref={expandButton} icon={expanded ? 'down' : 'up'} label={collapseLabel} tooltip={collapseLabel}
       onClick={onExpand} aria-expanded={expanded} className={expanded ? '' :
-        'w-12 items-end p-0 enabled:hover:bg-transparent [&>svg]:h-[21px] [&>svg]:w-11 [&>svg]:rounded-t-control ' +
+        'w-12 items-end border-0 pb-0 enabled:hover:bg-transparent [&>svg]:h-[21px] [&>svg]:w-11 [&>svg]:rounded-t-control ' +
         '[&>svg]:border [&>svg]:border-solid [&>svg]:border-border [&>svg]:bg-panel [&>svg]:px-3 ' +
         'hover:[&>svg]:bg-active motion-safe:[&>svg]:transition-colors'} />
   </footer>

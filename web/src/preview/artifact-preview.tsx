@@ -68,7 +68,7 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
     }
   })
 
-  return <div className="absolute inset-0 isolate overflow-hidden rounded-surface bg-panel">
+  return <div className="absolute inset-0 isolate overflow-hidden bg-panel">
     {!closed && src && <iframe key={generation} ref={frame} sandbox="allow-scripts" inert={switching}
       className={'artifact-frame block size-full border-0 bg-[Canvas]' + (switching ? ' pointer-events-none' : '')}
       title="Artifact preview" src={src + '&generation=' + generation}
