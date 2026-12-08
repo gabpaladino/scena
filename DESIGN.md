@@ -97,7 +97,7 @@ Use the bundled Instrument Sans for the shell. Set the toolbar, composer fields,
 
 ## Layout
 
-Anchor the expanded toolbar in the lower-right corner. On desktop, open the drawer above it. On phones, open a modal drawer at 80% of the visible viewport with an option to expand it.
+Center the toolbar against the bottom edge of the viewport in both states. On desktop, open the drawer above it. On phones, open a modal drawer at 80% of the visible viewport with an option to expand it.
 
 Leave room for safe-area insets. When the software keyboard opens, use the available viewport and let the drawer scroll to reach the submit action.
 
@@ -130,7 +130,7 @@ On first use, offer an optional display name. Open the same dialog from **Previe
 
 ### Motion
 
-Use 180 ms for control feedback and a 70 ms press. Fade in the desktop drawer. Raise the phone drawer 22 px as it fades in. When the reviewer opens a thread or returns to the Inbox, fade in the new content over 160 ms. The header and reply controls stay in place during the fade. Open the display name dialog over 220 ms and close it over 140 ms. The label follows the Inspect box as it moves. Use immediate state changes when the reviewer requests reduced motion.
+Use 180 ms for control feedback and a 70 ms press. Expand the toolbar over 220 ms and collapse it over 140 ms. Fade its controls as the width changes. Fade in the desktop drawer. Raise the phone drawer 22 px as it fades in. When the reviewer opens a thread or returns to the Inbox, fade in the new content over 160 ms. The header and reply controls stay in place during the fade. Open the display name dialog over 220 ms and close it over 140 ms. The label follows the Inspect box as it moves. Use immediate state changes when the reviewer requests reduced motion.
 
 ## Do's and Don'ts
 

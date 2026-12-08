@@ -421,7 +421,7 @@ export function ReviewApp() {
         } : undefined}
         onOpenThread={openThread} onPinLost={focusToolbar} />
       <DisplayNameDialog open={showIdentity} name={identity.name} container={shell}
-        finalFocus={() => optionsButton.current ?? expandButton.current}
+        finalFocus={() => expanded ? optionsButton.current : expandButton.current}
         onSave={identity.save} onClose={() => identity.setEditing(false)} />
       {(view.page === 'reveal' || view.page === 'pick-replacement') && <div
         data-review-occluder data-reveal-boundary

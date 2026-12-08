@@ -91,26 +91,61 @@
 
   .review-dock {
     position: absolute;
-    inset: auto max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
+    inset: auto 0 0;
     z-index: 5;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    align-items: center;
     gap: 6px;
-    max-width: calc(100% - 28px);
     pointer-events: none;
   }
 
-  .review-dock[data-expanded="false"] {
-    inset: auto 0 0;
-    align-items: center;
-    max-width: none;
+  .review-toolbar {
+    --toolbar-duration: var(--motion-exit);
+    --toolbar-ease: var(--ease-control);
+    order: 1;
+    position: relative;
+    isolation: isolate;
+    transition: padding var(--toolbar-duration) var(--toolbar-ease);
+  }
+  .review-toolbar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid var(--amber-border);
+    border-radius: var(--radius-surface) var(--radius-surface) 0 0;
+    background: linear-gradient(165deg, #29251e, #171512 54%, #0e0d0b);
+    box-shadow: var(--shadow-lift);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--toolbar-duration) var(--toolbar-ease);
+  }
+  .review-toolbar-tools {
+    display: grid;
+    grid-template-columns: 0fr;
+    opacity: 0;
+    overflow-x: clip;
+    transition: grid-template-columns var(--toolbar-duration) var(--toolbar-ease),
+      opacity var(--toolbar-duration) var(--toolbar-ease);
   }
 
-  .review-toolbar { order: 1; }
   .review-dock[data-expanded="true"] .review-toolbar {
-    background-image: linear-gradient(165deg, #29251e, #171512 54%, #0e0d0b);
+    --toolbar-duration: var(--motion-reveal);
+    --toolbar-ease: var(--ease-reveal);
+    padding: 3px;
   }
+  .review-dock[data-expanded="true"] .review-toolbar::before { opacity: 1; }
+  .review-dock[data-expanded="true"] .review-toolbar-tools {
+    grid-template-columns: 1fr;
+    opacity: 1;
+    overflow-x: visible;
+    animation: clip-review-tools var(--toolbar-duration);
+  }
+  @keyframes clip-review-tools {
+    from, to { overflow-x: clip; }
+  }
+
   .review-dock[data-drawer="true"] {
     max-height: calc(100% - 20px);
   }
@@ -308,10 +343,6 @@
   .identity-popup[data-ending-style] { transition-duration: var(--motion-exit); }
 
   @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) {
-    .review-dock {
-      inset: auto max(4px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) auto;
-      max-width: calc(100% - 8px);
-    }
     .inbox-drawer:modal {
       --phone-drawer-height: calc(var(--shell-height, 100dvh) * .8);
       position: fixed;

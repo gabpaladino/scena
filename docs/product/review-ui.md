@@ -25,7 +25,7 @@ Keep the reply field below the messages and the submit button on its own row. Th
 
 Replies stay with the conversation across reloads and artifact revisions. Posting on a resolved thread keeps it resolved. The conversation labels author messages **Author** and messages written through the owner CLI **Agent**. Older messages show **Reviewer** when their source is unknown. The CLI includes attribution and replies in the same lookup as the original comment.
 
-On desktop, the drawer opens above the toolbar in the lower-right corner. On phones, it opens at 80% height over a dim, blurred backdrop. Tap the backdrop to close the drawer. Use the grip or the expand button to open the full-height drawer. The drawer adapts to the visible viewport when the keyboard opens. Opening a conversation keeps focus on the thread so the reviewer can read it before typing.
+On desktop, the drawer opens above the centered toolbar. On phones, it opens at 80% height over a dim, blurred backdrop. Tap the backdrop to close the drawer. Use the grip or the expand button to open the full-height drawer. The drawer adapts to the visible viewport when the keyboard opens. Opening a conversation keeps focus on the thread so the reviewer can read it before typing.
 
 ## Selection coverage
 
