@@ -121,14 +121,14 @@ fn get(host: &str, path: &str) -> (String, String) {
 fn open_json_reports_the_same_review_for_a_source_and_an_id() {
     let p = Profile::new();
     let source = p.fixture();
-    let (host, path) = url(p.open(&source));
-    let review_id = path.strip_prefix("/reviews/").unwrap();
     let opened = p
         .cmd()
         .args(["open", "--json", "--no-browser"])
         .arg(&source)
         .output()
         .unwrap();
+    let (host, path) = url(p.open(&source));
+    let review_id = path.strip_prefix("/reviews/").unwrap();
     let reopened = p
         .cmd()
         .args(["open", "--review", review_id, "--json", "--no-browser"])
