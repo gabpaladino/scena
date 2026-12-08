@@ -3,6 +3,7 @@ import { ArtifactPreview } from '../preview/artifact-preview'
 import type { PreviewSpace } from '../preview/artifact-preview'
 import { usePreviewBridge } from '../preview/use-preview-bridge'
 import { isRecord } from '../preview/preview-protocol'
+import type { Target } from '../preview/preview-protocol'
 import { pickPrompt, useCommentComposer } from '../threads/comment-composer'
 import type { Pick } from '../threads/comment-composer'
 import { useReplyComposer } from '../threads/reply-composer'
@@ -18,12 +19,14 @@ type View = { page: 'closed' | 'list' | 'compose' } |
   { page: 'conversation' | 'reveal' | 'replace' | 'pick-replacement', thread: string }
 type Undo = { thread: string, previous: Filter, current: Filter, version: number }
 const emptySpace: PreviewSpace = { width: 0, height: 0, covers: [] }
+const phoneLayout = '(max-width: 660px), (pointer: coarse) and (max-height: 500px)'
 
 export function ReviewApp() {
   const { review, connection, refresh, reportUnavailable } = useReview(data => preview.observe(data, review))
   const identity = useReviewIdentity()
   const [view, setView] = useState<View>({ page: 'closed' })
   const [expanded, setExpanded] = useState(false)
+  const [phone, setPhone] = useState(() => window.matchMedia(phoneLayout).matches)
   const [size, setSize] = useState<DrawerSize>('medium')
   const [filter, setFilter] = useState<Filter>('open')
   const [query, setQuery] = useState('')
@@ -37,7 +40,8 @@ export function ReviewApp() {
   const mutation = useRef(false)
   const shell = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
-  const drawerElement = useRef<HTMLElement>(null)
+  const drawerElement = useRef<HTMLDialogElement>(null)
+  const focusComment = useRef(false)
   const inspectButton = useRef<HTMLButtonElement>(null)
   const expandButton = useRef<HTMLButtonElement>(null)
   const threadsButton = useRef<HTMLButtonElement>(null)
@@ -76,6 +80,7 @@ export function ReviewApp() {
   const preview = usePreviewBridge(revision, geometryTargets, {
     onReset: () => { setPick(null); setReplacement(null) },
     onBrowse: finishInspect,
+    onPick: openComment,
     onObservation: ({ request, revision, status }) => {
       if (canWrite) void writeReview('/observations/' + request, { revision, status }).catch(() => {})
     },
@@ -90,6 +95,26 @@ export function ReviewApp() {
   const undoThread = review?.threads.find(thread => thread.thread === undo?.thread)
   const canUndo = undo && undoThread?.lifecycle === undo.current && undoThread.status_version === undo.version
   const status = statusText(preview, connection, review?.source_status)
+
+  useLayoutEffect(() => {
+    const media = window.matchMedia(phoneLayout)
+    const update = () => setPhone(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useLayoutEffect(() => {
+    const panel = drawerElement.current
+    if (!panel) return
+    const active = document.activeElement
+    const retainedFocus = active instanceof HTMLElement && panel.contains(active) ? active : null
+    if (phone !== panel.matches(':modal')) {
+      if (panel.open) panel.close()
+      if (phone) panel.showModal()
+    }
+    if (!phone) panel.open = true
+    ;(retainedFocus ?? heading.current)?.focus({ preventScroll: true })
+  }, [drawer, phone])
 
   useLayoutEffect(() => {
     const viewport = window.visualViewport
@@ -137,7 +162,7 @@ export function ReviewApp() {
     observer.observe(surface)
     for (const element of occluders) observer.observe(element)
     return () => observer.disconnect()
-  }, [drawer, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment, status, showIdentity])
+  }, [drawer, phone, expanded, size, view.page, inspecting, draftAvailable, notice, canUndo, preview.attachment, status, showIdentity])
 
   useLayoutEffect(() => {
     const previous = priorView.current
@@ -153,7 +178,10 @@ export function ReviewApp() {
     } else if (view.page === 'reveal' || view.page === 'pick-replacement') {
       returnButton.current?.focus({ preventScroll: true })
     } else if (drawer) {
-      heading.current?.focus({ preventScroll: true })
+      const field = view.page === 'compose' && focusComment.current
+        ? drawerElement.current?.querySelector<HTMLTextAreaElement>('textarea') : null
+      ;(field ?? heading.current)?.focus({ preventScroll: true })
+      focusComment.current = false
     } else if (view.page === 'closed') {
       if (inspecting) return
       if (opener.current?.isConnected && opener.current.offsetWidth && !opener.current.disabled) {
@@ -231,15 +259,16 @@ export function ReviewApp() {
     } else startInspect()
   }
 
-  function openComment() {
-    if (!canPick || !preview.selection || !revision) return
+  function openComment(target: Target | null) {
+    if (!canPick || !target || !revision) return
     if (view.page === 'pick-replacement') {
-      setReplacement({ target: preview.selection, revision })
+      setReplacement({ target, revision })
       setView({ page: 'replace', thread: view.thread })
     } else {
-      setPick({ target: preview.selection, revision })
+      setPick({ target, revision })
       composer.resetTarget()
       opener.current = inspectButton.current
+      focusComment.current = true
       setView({ page: 'compose' })
     }
     preview.changeMode('browse', false)
@@ -362,12 +391,21 @@ export function ReviewApp() {
       preview.changeMode('browse', false)
       finishInspect()
     } else if (drawer || view.page === 'reveal') {
+      event.preventDefault()
       closeDrawer()
     } else if (expanded) {
       setExpanded(false)
       expandButton.current?.focus({ preventScroll: true })
     }
   }
+
+  const feedback = (notice || canUndo) && <div data-review-occluder={!phone || !drawer || undefined}
+    className={'review-feedback flex max-w-full items-center gap-1 border border-solid border-border bg-panel px-2.5 text-[.8125rem] ' +
+      (phone && drawer ? 'shrink-0 border-x-0 border-t-0' :
+        'absolute top-2 left-1/2 z-[6] w-max max-w-[calc(100%-16px)] -translate-x-1/2 rounded-surface shadow-lift')}>
+    <span role="status" className="py-2">{notice || (undo?.current === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')}</span>
+    {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, undo.version)}>Undo</ReviewButton>}
+  </div>
 
   return <main ref={shell} className="review-shell" onKeyDown={onEscape}>
     <div ref={stage} className="relative isolate min-h-0 flex-1">
@@ -379,7 +417,7 @@ export function ReviewApp() {
       <ArtifactPreview src={review?.preview} bridge={preview} threads={numbered} activeThread={selected}
         space={space} showPins={!inspecting && view.page !== 'compose' && view.page !== 'replace'}
         selectionAction={canPick && inspecting && preview.selection ? {
-          kind: view.page === 'pick-replacement' ? 'replacement' : 'comment', activate: openComment,
+          kind: view.page === 'pick-replacement' ? 'replacement' : 'comment', activate: () => openComment(preview.selection),
         } : undefined}
         onOpenThread={openThread} onPinLost={focusToolbar} />
       <DisplayNameDialog open={showIdentity} name={identity.name} container={shell}
@@ -387,21 +425,17 @@ export function ReviewApp() {
         onSave={identity.save} onClose={() => identity.setEditing(false)} />
       {(view.page === 'reveal' || view.page === 'pick-replacement') && <div
         data-review-occluder data-reveal-boundary
-        className="absolute right-3 bottom-3 z-[4] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-surface border border-solid border-border bg-panel px-1 text-[.8125rem] shadow-lift phone:bottom-16">
+        className="absolute right-3 bottom-[72px] z-[4] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-surface border border-solid border-border bg-panel px-1 text-[.8125rem] shadow-lift phone:bottom-16">
         {view.page === 'reveal' && preview.attachment && <span role="status" className="px-1.5 text-muted">{preview.attachment}</span>}
         <ReviewButton ref={returnButton} onClick={() => {
-          if (view.page === 'reveal') openList()
+          if (view.page === 'reveal') setView({ page: 'conversation', thread: view.thread })
           else if (view.page === 'pick-replacement') {
             preview.changeMode('browse', false)
             setView({ page: 'conversation', thread: view.thread })
           }
-        }}>{view.page === 'reveal' ? 'Back to inbox' : 'Cancel replacement'}</ReviewButton>
+        }}>{view.page === 'reveal' ? 'Back to thread' : 'Cancel replacement'}</ReviewButton>
       </div>}
-      {(notice || canUndo) && <div data-review-occluder
-        className="absolute top-2 left-1/2 z-[6] flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-surface border border-solid border-border bg-panel px-2.5 text-[.8125rem] shadow-lift">
-        <span role="status" className="py-2">{notice || (undo?.current === 'resolved' ? 'Thread resolved.' : 'Thread reopened.')}</span>
-        {canUndo && <ReviewButton disabled={pending} onClick={() => void lifecycle(undoThread, undo.previous, undo.version)}>Undo</ReviewButton>}
-      </div>}
+      {(!phone || !drawer) && feedback}
       <div className="review-dock" data-drawer={drawer} data-expanded={expanded} data-reveal-boundary>
         <ReviewToolbar bridge={preview} expanded={expanded} inspectButton={inspectButton} expandButton={expandButton}
           threadsButton={threadsButton} optionsButton={optionsButton} drawer={drawer} openCount={numbered.filter(({ thread }) => thread.lifecycle === 'open').length}
@@ -427,7 +461,8 @@ export function ReviewApp() {
             preview.changeMode('browse', false)
             setView({ page: 'compose' })
           }} />
-        {pane && <ThreadPanel pane={pane} size={size} drawerRef={drawerElement} headingRef={heading} geometry={preview.geometry}
+        {pane && <ThreadPanel pane={pane} size={size} modal={phone}
+          feedback={phone && feedback} drawerRef={drawerElement} headingRef={heading} geometry={preview.geometry}
           canWrite={canWrite} onBack={goBack} onClose={closeDrawer} onSize={setSize} />}
       </div>
     </div>

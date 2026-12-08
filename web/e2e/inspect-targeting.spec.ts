@@ -99,7 +99,7 @@ test('picks nested content and keeps actions available in Browse', async ({ page
     })
     await paragraph.hover()
     await expect(outline).toHaveAttribute('data-travel-observed', '')
-    await expect(outline).toHaveCSS('background-color', 'rgba(139, 145, 255, 0.14)')
+    await expect(outline).toHaveCSS('background-color', 'rgba(224, 206, 143, 0.14)')
     await expect.poll(() => preview.locator('html').evaluate(() =>
       matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false)
 
@@ -124,14 +124,13 @@ test('picks nested content and keeps actions available in Browse', async ({ page
     for (const [index, { selector, ...target }] of targets.entries()) {
       await test.step(`Pick ${selector}`, async () => {
         if (index) {
-          // Dismiss the previous Comment button before picking nearby content.
-          await inspect.click()
-          await expect(inspect).toHaveAttribute('aria-busy', 'false')
+          await page.getByRole('button', { name: 'Close comment draft' }).click()
           await inspect.click()
           await expect(inspect).toHaveAttribute('aria-busy', 'false')
         }
         await preview.locator(selector).click()
         await expect.poll(() => picks[index]).toMatchObject(target)
+        await expect(page.getByRole('textbox', { name: 'Comment' })).toBeFocused()
       })
     }
     await expect(preview.locator('#confirm')).not.toBeChecked()
@@ -139,8 +138,14 @@ test('picks nested content and keeps actions available in Browse', async ({ page
     await expect(button).toHaveAttribute('aria-pressed', 'false')
     expect(await preview.locator('#schedule').evaluate(() => location.hash)).toBe('')
 
+    await page.getByRole('button', { name: 'Close comment draft' }).click()
+    await inspect.click()
+    await expect(inspect).toHaveAttribute('aria-busy', 'false')
     await preview.locator('#panel').press('Enter')
     await expect.poll(() => picks[targets.length]).toMatchObject({ kind: 'element', tag: 'div' })
+    await page.getByRole('button', { name: 'Close comment draft' }).click()
+    await inspect.click()
+    await expect(inspect).toHaveAttribute('aria-busy', 'false')
     await button.press('Escape')
     await expect(inspect).toBeFocused()
     await expect(inspect).toHaveAttribute('aria-pressed', 'false')

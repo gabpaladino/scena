@@ -102,7 +102,7 @@ export function ArtifactPreview({ src, bridge, threads, activeThread, space, sho
           style={{ left, top }} onFocus={() => { focusedPin.current = thread.thread }}
           onBlur={event => { if (event.relatedTarget) focusedPin.current = null }}
           onClick={event => onOpenThread(thread, event.currentTarget)}>
-          <span className={'review-pin grid min-h-[29px] min-w-[29px] place-items-center rounded-control border bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-action group-hover:text-on-action group-aria-current:bg-action group-aria-current:text-on-action' +
+          <span className={'review-pin grid min-h-[29px] min-w-[29px] place-items-center rounded-control border bg-panel px-1 text-xs font-bold tabular-nums text-action shadow-[0_2px_7px_#0005] group-hover:bg-accent group-hover:text-accent-ink group-aria-current:bg-accent group-aria-current:text-accent-ink' +
             (approximate ? ' border-dashed border-muted' : ' border-solid border-border')}>
             {number}
           </span>

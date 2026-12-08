@@ -8,9 +8,9 @@ The Linen release put review modes and target refinement in the toolbar. During 
 
 ## Decision
 
-Use a grayscale shell and preserve the artifact’s own appearance. Use a collapsible icon toolbar with one Inspect toggle, then let the reviewer select a target directly. Pair a searchable Inbox with numbered pins on the artifact. Place the drawer under the toolbar and keep replies available at the bottom of the conversation.
+Preserve the artifact’s appearance and give review controls their own dark shell. Use a collapsible toolbar with one Inspect toggle. Clicking an element in Inspect opens its comment draft. Pair a searchable Inbox with numbered pins on the artifact and keep replies at the bottom of the conversation.
 
-Graphite uses dark surfaces, near-square corners, and gray focus and active states. Violet marks the Inspect target and its label. Hover moves the Inspect highlight between targets. The display name opens in a modal dialog. The artifact still sets its own color scheme.
+Amber builds on the Graphite layout with warm black surfaces, Instrument Sans, and amber selection and focus states. The desktop drawer opens above the anchored toolbar. The phone drawer opens at 80% height over a dim, blurred backdrop and can expand to the full viewport. Revealing a target closes the drawer and leaves a way back to its thread.
 
 ## Consequences
 

@@ -54,13 +54,15 @@ export function ReviewToolbar({ bridge, expanded, inspectButton, expandButton, t
       (expanded ? 'gap-0.5 rounded-surface border border-solid border-border bg-panel p-0.5 shadow-lift' : '')}>
     {expanded && <>
       <IconButton ref={inspectButton} icon="inspect" label="Inspect" tooltip="Inspect" aria-pressed={inspecting}
-        aria-busy={bridge.modePending} disabled={!canPick && !inspecting} onClick={onInspect} />
+        aria-busy={bridge.modePending} disabled={!canPick && !inspecting} className="min-[360px]:px-2" onClick={onInspect}>
+        <span className="hidden min-[360px]:inline">Inspect</span>
+      </IconButton>
       {inspecting && <IconButton icon="text" label="Pick text" tooltip="Pick text"
         className="hidden touch:inline-flex" aria-busy={bridge.modePending}
         aria-pressed={bridge.mode === 'text'} onClick={onText} />}
       <IconButton ref={threadsButton} icon="threads" label={`Threads, ${openCount} open`} tooltip="Threads"
         aria-controls={drawer ? 'inbox-drawer' : undefined} aria-expanded={drawer} onClick={onThreads}
-        className="px-2 text-xs tabular-nums">{openCount}</IconButton>
+        className="px-2 tabular-nums"><span className="hidden min-[360px]:inline">Threads</span><span className="text-xs text-muted">{openCount}</span></IconButton>
       {hasDraft && <IconButton icon="text" label="Resume comment" tooltip="Resume comment" onClick={onResume} />}
       <Menu.Root>
         <Menu.Trigger ref={optionsButton} className={buttonClass + ' inline-flex items-center justify-center px-0'}

@@ -35,6 +35,7 @@ export const targetStates: Record<AttachmentStatus, string> = {
 type PreviewEvents = {
   onReset: () => void
   onBrowse: () => void
+  onPick: (target: Target) => void
   onObservation: (observation: Observation) => void
 }
 
@@ -280,7 +281,7 @@ export function usePreviewBridge(revision: string | undefined, targets: Measurem
         if (mode !== 'browse' && !active.modeRequest) setSelection(msg.target)
         break
       case 'pick':
-        if (mode === 'element' && !active.modeRequest) setSelection(msg.target)
+        if (mode === 'element' && !active.modeRequest) events.onPick(msg.target)
         break
       case 'geometry-dirty':
         scheduleMeasurement(90)

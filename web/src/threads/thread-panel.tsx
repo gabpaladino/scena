@@ -1,6 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import { useRef } from 'react'
-import type { ReactNode, Ref } from 'react'
+import type { ReactNode, Ref, RefObject } from 'react'
 import { targetStates } from '../preview/use-preview-bridge'
 import type { TargetGeometry } from '../preview/preview-protocol'
 import { menuItem, menuPopup } from '../review/review-toolbar'
@@ -39,7 +39,9 @@ type Pane =
 type ThreadPanelProps = {
   pane: Pane
   size: DrawerSize
-  drawerRef: Ref<HTMLElement>
+  modal: boolean
+  feedback: ReactNode
+  drawerRef: RefObject<HTMLDialogElement | null>
   headingRef: Ref<HTMLHeadingElement>
   geometry: ReadonlyMap<string, TargetGeometry>
   canWrite: boolean
@@ -48,12 +50,17 @@ type ThreadPanelProps = {
   onSize: (size: DrawerSize) => void
 }
 
-export function ThreadPanel({ pane, size, drawerRef, headingRef, geometry, canWrite, onBack, onClose, onSize }: ThreadPanelProps) {
+export function ThreadPanel({ pane, size, modal, feedback, drawerRef, headingRef, geometry, canWrite, onBack, onClose, onSize }: ThreadPanelProps) {
   const drag = useRef<{ id: number, y: number } | null>(null)
   const title = pane.page === 'list' ? 'Inbox' :
     pane.page === 'compose' ? 'Comment' : pane.page === 'replace' ? 'Replace attachment' :
     targetName(pane.thread.original_target)
-  return <aside ref={drawerRef} id="inbox-drawer" aria-labelledby="inbox-title" data-review-occluder data-size={size}
+  return <dialog ref={drawerRef} id="inbox-drawer" role={modal ? undefined : 'complementary'}
+    aria-labelledby="inbox-title" data-review-occluder data-size={size}
+    onCancel={event => { event.preventDefault(); onClose() }}
+    onClick={event => {
+      if (modal && event.target === event.currentTarget && event.clientY < event.currentTarget.getBoundingClientRect().top) onClose()
+    }}
     className="inbox-drawer pointer-events-auto flex min-h-0 flex-col rounded-surface border border-solid border-border bg-panel text-[.8125rem] leading-[1.42] shadow-lift [overflow-wrap:anywhere]">
     <div aria-hidden="true" className="hidden h-5 shrink-0 touch-none cursor-ns-resize place-items-center phone:grid"
       onPointerDown={event => {
@@ -79,20 +86,21 @@ export function ThreadPanel({ pane, size, drawerRef, headingRef, geometry, canWr
       </h1>
       {pane.page === 'conversation' && <>
         {!readOnly && <ResolveButton thread={pane.thread} pending={pane.pending} onClick={pane.onLifecycle} />}
-        <ThreadActions {...pane} canWrite={canWrite} />
+        <ThreadActions {...pane} canWrite={canWrite} container={modal ? drawerRef : undefined} />
       </>}
       <IconButton className="hidden phone:inline-flex" icon={size === 'expanded' ? 'down' : 'up'}
         label={size === 'expanded' ? 'Show less of the inbox' : 'Expand inbox'}
         onClick={() => onSize(size === 'expanded' ? 'medium' : 'expanded')} />
       <IconButton icon="close" label={pane.page === 'compose' ? 'Close comment draft' : 'Close inbox'} onClick={onClose} />
     </header>
+    {feedback}
     {pane.page === 'list' && <InboxList {...pane} geometry={geometry} />}
     {pane.page === 'conversation' && <Conversation key={pane.thread.thread} {...pane} canWrite={canWrite}
       attachment={geometry.get(pane.thread.thread)} />}
     {pane.page === 'compose' && <CommentComposer composer={pane.composer} scrollClass={drawerScroll}
       onPick={pane.onPick} />}
     {pane.page === 'replace' && <ReplacementDraft {...pane} />}
-  </aside>
+  </dialog>
 }
 
 function InboxList({ filter, query, threads, scrollRef, onFilter, onQuery, onOpen, geometry }:
@@ -154,13 +162,13 @@ function ResolveButton({ thread, pending, onClick }: { thread: Thread, pending: 
   </ReviewButton>
 }
 
-function ThreadActions({ thread, review, canWrite, canReplace, onCopy, onReveal, onReplace }:
-  Extract<Pane, { page: 'conversation' }> & { canWrite: boolean }) {
+function ThreadActions({ thread, review, canWrite, canReplace, container, onCopy, onReveal, onReplace }:
+  Extract<Pane, { page: 'conversation' }> & { canWrite: boolean, container?: RefObject<HTMLDialogElement | null> }) {
   return <Menu.Root>
     <Menu.Trigger className={buttonClass + ' inline-flex items-center justify-center px-0'} aria-label="Thread actions">
       <Icon name="more" />
     </Menu.Trigger>
-    <Menu.Portal>
+    <Menu.Portal container={container}>
       <Menu.Positioner side="bottom" sideOffset={3} align="end" className="z-20">
         <Menu.Popup className={menuPopup}>
           <Menu.Item className={menuItem} onClick={onReveal}>Show on artifact</Menu.Item>

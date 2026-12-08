@@ -12,7 +12,7 @@ type Draft = { body: string, sendToAgent: boolean, attempt?: Attempt }
 const emptyDraft: Draft = { body: '', sendToAgent: false }
 export const pickPrompt = 'Pick a target in the current preview.'
 export const composerField = 'review-field block w-full rounded-control ' +
-  'px-2 py-1.5 text-[.9375rem] text-ink placeholder:text-muted phone:text-base touch:text-base'
+  'px-2 py-1.5 text-sm text-ink placeholder:text-muted'
 export const composerActions = 'flex flex-wrap items-center justify-end gap-1 phone:[&>button:last-child]:w-full'
 
 export function targetName(target: Target) {
@@ -110,7 +110,7 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
   const { target, body, manualLabel, readOnly, excess, attempt, canSubmit, notice,
     sendToAgent, setBody, setManualLabel, setSendToAgent, submit } = composer
   return <>
-    <div className={scrollClass}>
+    <div className={scrollClass + ' phone:max-h-32 phone:flex-none'}>
       {target ? (target.quote || target.label) &&
         <p className="m-0 rounded-control bg-field px-2.5 py-2 text-[.8rem]">{target.quote || target.label}</p>
         : <ReviewButton onClick={onPick}>Pick a target</ReviewButton>}
@@ -120,11 +120,12 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
             onChange={event => setManualLabel(event.target.value)} />
         </label>}
     </div>
-    <form className="shrink-0 space-y-1.5 border-0 border-t border-solid border-border px-2.5 py-1.5"
+    <form className="space-y-1.5 border-0 border-t border-solid border-border px-2.5 py-1.5 phone:flex phone:flex-1 phone:flex-col"
       onSubmit={event => { event.preventDefault(); void submit() }}>
       {notice && <p role="alert" className="my-1 text-xs">{notice}</p>}
       <textarea aria-label="Comment" aria-describedby={excess > 0 ? 'comment-limit' : undefined} aria-invalid={excess > 0}
-        className={composerField + ' min-h-11 max-h-[90px] resize-y'} value={body} readOnly={readOnly} rows={2}
+        className={composerField + ' h-[54px] min-h-[54px] max-h-[90px] resize-y phone:min-h-[98px] phone:max-h-none phone:flex-1 phone:resize-none'}
+        value={body} readOnly={readOnly} rows={2}
         placeholder="Write a comment…" onChange={event => setBody(event.target.value)} />
       {excess > 0 && <small id="comment-limit" className="block text-muted">
         Remove {excess} {excess === 1 ? 'character' : 'characters'} to post.
@@ -142,7 +143,7 @@ export function CommentComposer({ composer, scrollClass, onPick }: CommentCompos
             Queues even when no agent is watching.
           </p>}
         </div>
-        <ReviewButton type="submit" primary disabled={!canSubmit}>
+        <ReviewButton type="submit" primary className="min-h-12 text-sm" disabled={!canSubmit}>
           {attempt ? 'Retry comment' : 'Post comment'}
         </ReviewButton>
       </div>

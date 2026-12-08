@@ -1,322 +1,322 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-06T21:08:46+00:00",
-  "title": "Design System: Scena Graphite",
+  "generatedAt": "2026-12-08T03:13:51+00:00",
+  "title": "Design System: Scena Amber",
   "extensions": {
     "colorMeta": {
       "frame": {
         "role": "neutral",
         "displayName": "Frame",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "panel": {
         "role": "neutral",
         "displayName": "Panel",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "field": {
         "role": "neutral",
         "displayName": "Field",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "border": {
         "role": "neutral",
         "displayName": "Border",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "text": {
         "role": "neutral",
         "displayName": "Text",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "muted": {
         "role": "neutral",
         "displayName": "Muted",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "action": {
         "role": "primary",
         "displayName": "Action",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "active": {
         "role": "neutral",
         "displayName": "Active",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "on-action": {
         "role": "neutral",
         "displayName": "On action",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "avatar": {
         "role": "neutral",
         "displayName": "Avatar",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "avatar-alt": {
         "role": "neutral",
         "displayName": "Avatar alt",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "field-border": {
         "role": "neutral",
         "displayName": "Field border",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "hover": {
         "role": "neutral",
         "displayName": "Hover",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "pressed": {
         "role": "neutral",
         "displayName": "Pressed",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "disabled": {
         "role": "neutral",
         "displayName": "Disabled",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "accent": {
         "role": "accent",
         "displayName": "Accent",
         "tonalRamp": [
-          "oklch(15% 0.032 284)",
-          "oklch(27% 0.073 284)",
-          "oklch(39% 0.102 284)",
-          "oklch(51% 0.113 284)",
-          "oklch(63% 0.113 284)",
-          "oklch(75% 0.097 284)",
-          "oklch(87% 0.063 284)",
-          "oklch(95% 0.023 284)"
+          "oklch(15% 0.023 88)",
+          "oklch(27% 0.038 88)",
+          "oklch(39% 0.061 88)",
+          "oklch(51% 0.08 88)",
+          "oklch(63% 0.091 88)",
+          "oklch(75% 0.088 88)",
+          "oklch(87% 0.075 88)",
+          "oklch(95% 0.035 88)"
         ]
       },
       "accent-ink": {
         "role": "neutral",
         "displayName": "Accent ink",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "selection-fill": {
         "role": "accent",
         "displayName": "Selection fill",
         "tonalRamp": [
-          "oklch(15% 0.032 284)",
-          "oklch(27% 0.073 284)",
-          "oklch(39% 0.102 284)",
-          "oklch(51% 0.113 284)",
-          "oklch(63% 0.113 284)",
-          "oklch(75% 0.097 284)",
-          "oklch(87% 0.063 284)",
-          "oklch(95% 0.023 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "scrim": {
         "role": "neutral",
         "displayName": "Scrim",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "focus": {
         "role": "neutral",
         "displayName": "Focus",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.023 88)",
+          "oklch(27% 0.038 88)",
+          "oklch(39% 0.061 88)",
+          "oklch(51% 0.08 88)",
+          "oklch(63% 0.091 88)",
+          "oklch(75% 0.088 88)",
+          "oklch(87% 0.075 88)",
+          "oklch(95% 0.035 88)"
         ]
       },
       "disabled-action": {
         "role": "neutral",
         "displayName": "Disabled action",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       },
       "on-disabled-action": {
         "role": "neutral",
         "displayName": "On disabled action",
         "tonalRamp": [
-          "oklch(15% 0.003 284)",
-          "oklch(27% 0.008 284)",
-          "oklch(39% 0.011 284)",
-          "oklch(51% 0.012 284)",
-          "oklch(63% 0.012 284)",
-          "oklch(75% 0.01 284)",
-          "oklch(87% 0.007 284)",
-          "oklch(95% 0.002 284)"
+          "oklch(15% 0.006 78)",
+          "oklch(27% 0.013 78)",
+          "oklch(39% 0.018 78)",
+          "oklch(51% 0.019 78)",
+          "oklch(63% 0.017 78)",
+          "oklch(75% 0.012 78)",
+          "oklch(87% 0.008 78)",
+          "oklch(95% 0.004 78)"
         ]
       }
     },
     "shadows": [
       {
         "name": "lift",
-        "value": "0 8px 24px #08080a38, 0 2px 6px #08080a24",
+        "value": "0 12px 32px #07050366, 0 2px 6px #0705033d",
         "purpose": "Separates floating controls and panels from the artifact."
       },
       {
@@ -339,7 +339,7 @@
       {
         "name": "drawer-in",
         "value": "180ms cubic-bezier(.16, 1, .3, 1)",
-        "purpose": "Fades in the drawer."
+        "purpose": "Fades in the drawer and raises it 22 px on phones."
       },
       {
         "name": "thread-in",
@@ -376,7 +376,7 @@
       "refersTo": "button",
       "description": "Toggles target picking in the artifact.",
       "html": "<button class=\"ds-button\" aria-label=\"Inspect\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6\"/></svg></button>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363639) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-focus,#b5b5bb); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button:enabled:hover { background:var(--graphite-hover,#2c2c2f) } .ds-button:enabled:active { background:var(--graphite-pressed,#444447); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--amber-action,#f3f2f4); background:transparent; border:1px solid transparent; border-radius:3px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--amber-active,#302a21) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--amber-focus,#e0ce8f); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button:enabled:hover { background:var(--amber-hover,#27231b) } .ds-button:enabled:active { background:var(--amber-pressed,#40372a); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--amber-disabled,#a39a89) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     },
     {
       "name": "Primary button",
@@ -384,7 +384,7 @@
       "refersTo": "button-primary",
       "description": "Posts a comment or reply.",
       "html": "<button class=\"ds-button ds-primary\">Post reply</button>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363639) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-focus,#b5b5bb); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button.ds-primary { background:var(--graphite-action,#eeeef0); color:var(--graphite-on-action,#19191c); font-weight:670 } .ds-button.ds-primary:focus-visible { outline-color:var(--graphite-on-action,#19191c) } .ds-button.ds-primary:enabled:hover { background:#fff } .ds-button:enabled:hover { background:var(--graphite-hover,#2c2c2f) } .ds-button:enabled:active { background:var(--graphite-pressed,#444447); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } .ds-button.ds-primary:enabled:active { background:#d2d2d5 } .ds-button.ds-primary:disabled { background:var(--graphite-disabled-action,#b5b5ba); border-color:var(--graphite-disabled-action,#b5b5ba); color:var(--graphite-on-disabled-action,#47474b) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--amber-action,#f3f2f4); background:transparent; border:1px solid transparent; border-radius:3px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--amber-active,#302a21) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--amber-focus,#e0ce8f); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-button.ds-primary { background:var(--amber-action,#f3f2f4); color:var(--amber-on-action,#161619); font-weight:650 } .ds-button.ds-primary:focus-visible { outline-color:var(--amber-on-action,#161619) } .ds-button.ds-primary:enabled:hover { background:#fff } .ds-button:enabled:hover { background:var(--amber-hover,#27231b) } .ds-button:enabled:active { background:var(--amber-pressed,#40372a); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--amber-disabled,#a39a89) } .ds-button.ds-primary:enabled:active { background:#d2d2d5 } .ds-button.ds-primary:disabled { background:var(--amber-disabled-action,#b5b5ba); border-color:var(--amber-disabled-action,#b5b5ba); color:var(--amber-on-disabled-action,#47474b) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     },
     {
       "name": "Comment field",
@@ -392,7 +392,7 @@
       "refersTo": "comment-field",
       "description": "Holds the draft comment or reply.",
       "html": "<textarea class=\"ds-field\" aria-label=\"Reply\" placeholder=\"Write a reply…\"></textarea>",
-      "css": ".ds-field { width:100%; box-sizing:border-box; min-height:54px; padding:6px 8px; resize:vertical; background:var(--graphite-field,#17171a); border:1px solid var(--graphite-field-border,#66666c); border-radius:2px; color:var(--graphite-text,#f1f1f3); font:.9375rem/1.4 system-ui,sans-serif } .ds-field::placeholder { color:var(--graphite-muted,#aeafb9) } .ds-field:focus-visible { outline:2px solid var(--graphite-focus,#b5b5bb); outline-offset:-2px }"
+      "css": ".ds-field { width:100%; box-sizing:border-box; min-height:54px; padding:6px 8px; resize:vertical; background:var(--amber-field,#0b0a08); border:1px solid var(--amber-field-border,#706459); border-radius:3px; color:var(--amber-text,#faf9fc); font:.875rem/1.4 \"Instrument Sans\",system-ui,sans-serif } .ds-field::placeholder { color:var(--amber-muted,#c0b9aa) } .ds-field:focus-visible { outline:2px solid var(--amber-focus,#e0ce8f); outline-offset:-2px }"
     },
     {
       "name": "Review toolbar",
@@ -400,7 +400,7 @@
       "refersTo": "review-toolbar",
       "description": "Groups Inspect, Threads, and the collapse handle.",
       "html": "<div class=\"ds-toolbar\" role=\"group\" aria-label=\"Review tools\"><button class=\"ds-button\" aria-label=\"Inspect\" aria-pressed=\"false\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4m-4-10v6m-3-3h6\"/></svg></button><button class=\"ds-button\" aria-label=\"Threads, 4 open\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5\"/></svg><span>4</span></button><button class=\"ds-button\" aria-label=\"Collapse review controls\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></button></div>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363639) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-focus,#b5b5bb); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-toolbar { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--graphite-border,#3b3b42); border-radius:3px; background:var(--graphite-panel,#202023); box-shadow:var(--shadow-lift,0 8px 24px #08080a38, 0 2px 6px #08080a24); font:.8125rem/1.42 system-ui,sans-serif } .ds-button:enabled:hover { background:var(--graphite-hover,#2c2c2f) } .ds-button:enabled:active { background:var(--graphite-pressed,#444447); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--amber-action,#f3f2f4); background:transparent; border:1px solid transparent; border-radius:3px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--amber-active,#302a21) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--amber-focus,#e0ce8f); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-toolbar { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--amber-border,#3d372c); border-radius:5px; background:radial-gradient(ellipse 125% 70px at 73% 0%, #353027, #221f19 44%, transparent), var(--amber-panel,#12110f); box-shadow:var(--shadow-lift,0 12px 32px #07050366, 0 2px 6px #0705033d); font:.8125rem/1.42 \"Instrument Sans\",system-ui,sans-serif } .ds-button:enabled:hover { background:var(--amber-hover,#27231b) } .ds-button:enabled:active { background:var(--amber-pressed,#40372a); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--amber-disabled,#a39a89) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     },
     {
       "name": "Inbox drawer",
@@ -408,11 +408,11 @@
       "refersTo": "thread-panel",
       "description": "Lists open and resolved conversations with target excerpts.",
       "html": "<section class=\"ds-inbox\" aria-label=\"Inbox\"><h2>Inbox</h2><div role=\"group\" aria-label=\"Thread status\"><button class=\"ds-button\" aria-pressed=\"true\">Open 4</button><button class=\"ds-button\" aria-pressed=\"false\">Resolved 1</button></div><article><strong>Cut over</strong><p>What needs to be true before we send any live traffic to the new service?</p></article></section>",
-      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--graphite-action,#eeeef0); background:transparent; border:1px solid transparent; border-radius:2px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--graphite-active,#363639) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--graphite-focus,#b5b5bb); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-inbox { padding:11px; border:1px solid var(--graphite-border,#3b3b42); border-radius:3px; background:var(--graphite-panel,#202023); color:var(--graphite-text,#f1f1f3); box-shadow:var(--shadow-lift,0 8px 24px #08080a38, 0 2px 6px #08080a24); font:.8125rem/1.42 system-ui,sans-serif } .ds-inbox h2 { font-size:.875rem; margin:0 0 8px } .ds-inbox article { margin-top:8px; padding:10px 0 0; border-top:1px solid var(--graphite-border,#3b3b42) } .ds-inbox p { font-size:.75rem; color:var(--graphite-muted,#aeafb9); margin:4px 0 0 } .ds-button:enabled:hover { background:var(--graphite-hover,#2c2c2f) } .ds-button:enabled:active { background:var(--graphite-pressed,#444447); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--graphite-disabled,#92929f) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
+      "css": ".ds-button { display:inline-flex; justify-content:center; align-items:center; gap:4px; font:inherit; color:var(--amber-action,#f3f2f4); background:transparent; border:1px solid transparent; border-radius:3px; min-height:44px; min-width:44px; padding:0 8px; cursor:pointer; transition:background-color 180ms cubic-bezier(.4,0,.2,1), color 180ms cubic-bezier(.4,0,.2,1) } .ds-button[aria-pressed=true] { background:var(--amber-active,#302a21) } .ds-button:focus-visible,.ds-field:focus-visible { outline:2px solid var(--amber-focus,#e0ce8f); outline-offset:-2px } .ds-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round } .ds-inbox { padding:11px; border:1px solid var(--amber-border,#3d372c); border-radius:5px; background:radial-gradient(ellipse 125% 70px at 73% 0%, #353027, #221f19 44%, transparent), var(--amber-panel,#12110f); color:var(--amber-text,#faf9fc); box-shadow:var(--shadow-lift,0 12px 32px #07050366, 0 2px 6px #0705033d); font:.8125rem/1.42 \"Instrument Sans\",system-ui,sans-serif } .ds-inbox h2 { font-size:.875rem; margin:0 0 8px } .ds-inbox article { margin-top:8px; padding:10px 0 0; border-top:1px solid var(--amber-border,#3d372c) } .ds-inbox p { font-size:.75rem; color:var(--amber-muted,#c0b9aa); margin:4px 0 0 } .ds-button:enabled:hover { background:var(--amber-hover,#27231b) } .ds-button:enabled:active { background:var(--amber-pressed,#40372a); transition-duration:70ms } .ds-button:disabled { cursor:not-allowed; color:var(--amber-disabled,#a39a89) } @media (prefers-reduced-motion:reduce) { .ds-button, .ds-button:enabled:active { transition:none } }"
     }
   ],
   "narrative": {
-    "overview": "Graphite is the dark shell around the artifact. The artifact controls its own typography, colors, layout, and color scheme. The floating toolbar and drawer leave most of the artifact visible during review.",
+    "overview": "Amber wraps the artifact in warm black. On desktop, the thread drawer opens above the anchored toolbar. On phones, it opens over a dim, blurred backdrop.",
     "dos": [
       "Do let the artifact choose its own theme.",
       "Do verify focus and selection against light, dark, and visually dense artifacts."
@@ -420,8 +420,13 @@
     "rules": [
       {
         "name": "Display name backdrop",
-        "body": "Dim the artifact with a 47% graphite backdrop and a 5 px blur.",
+        "body": "Dim the artifact with a 47% backdrop and a 5 px blur.",
         "section": "elevation"
+      },
+      {
+        "name": "Phone drawer",
+        "body": "Open the drawer at 80% of the visible viewport with a 4 px backdrop blur. Expand it to fit the viewport when the keyboard appears.",
+        "section": "layout"
       }
     ]
   }

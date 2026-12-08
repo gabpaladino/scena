@@ -2,22 +2,22 @@
 
 A reviewer should be able to point to what they mean. A comment keeps the target or quote with its conversation. Opening the thread takes the reviewer back to the same context when Scena can still find it.
 
-The review uses the Graphite shell, a collapsible toolbar, and an Inbox with pins on the artifact. Set an optional display name in the dialog when opening a review. To change it later, open **Preview options**. The browser remembers the choice for the same review origin. [Design system](../../DESIGN.md) · [Decision](../architecture/adr/0007-neutral-inbox-review-interface.md)
+The review uses the Amber shell, a collapsible toolbar, and an Inbox with pins on the artifact. Set an optional display name when opening a review. To change it later, open **Preview options**. The browser remembers the choice for the same review origin. [Design system](../../DESIGN.md) · [Decision](../architecture/adr/0007-neutral-inbox-review-interface.md)
 
 ## Use the artifact and select a target
 
 With Inspect off, the artifact behaves like an ordinary web page. The reviewer can use its controls, step through a diagram, scroll, or copy text.
 
 1. Turn on **Inspect**. Scena draws a translucent highlight and label on the best visible target under the pointer. The highlight moves between targets, or snaps to each one when reduced motion is on. A heading, paragraph, or diagram shape can be selected inside a larger section. A button's icon selects the button itself.
-2. Click or tap to lock the outline. A click on an artifact action now selects the target. Preserve normal scroll gestures. On a keyboard, show focus inside the preview and let Enter select a focusable target.
-3. To comment on a passage, drag across the text or use native touch selection handles. Offer **Pick text** on touch if the handles are hard to reach. Keep the quote with the draft. Draw separate outlines for each line of a range when the preview can measure it.
-4. Choose **Comment** to open the composer. Return focus to the toolbar when leaving Inspect with Escape. Turning Inspect off restores the artifact’s normal controls.
+2. Click, tap, or press Enter on a focusable target to open the comment draft. The click selects the target while Inspect is active. Scroll gestures continue to work.
+3. To comment on a passage, drag across the text or use the native touch selection handles, then choose **Comment**. On touch, use **Pick text** if the handles are hard to reach. Scena keeps the quote and outlines each line it can measure.
+4. Press Escape to leave Inspect and return focus to the toolbar. Turning Inspect off restores the artifact’s normal controls.
 
 ## Follow a conversation
 
 The toolbar’s **Threads** control shows the number of open threads. When the Inbox opens, show search, Open and Resolved filters, and excerpts that help the reviewer choose a thread. Show numbered pins for visible open threads. Skip pins covered by review chrome. The list still reaches threads below the fold or with missing targets.
 
-Selecting a thread or pin opens the same conversation. Show the original quote when it adds context. Use **Show on artifact** in the thread menu to reveal the location and return to the Inbox. Show **Target removed** when the original anchor is gone. The drawer can close while leaving pins visible.
+Selecting a thread or pin opens the same conversation. Scena shows the original quote when it adds context. Use **Show on artifact** in the thread menu to reveal the location, then choose **Back to thread**. Scena shows **Target removed** when the original anchor is gone. Closing the drawer leaves visible pins on the artifact.
 
 If evidence is incomplete in the same revision, a dashed pin can mark a unique authored anchor or the exact element selected in the open preview. The marker is approximate. After a revision change, Scena requires corroborating evidence to show a pin. The thread remains available in the Inbox.
 
@@ -25,7 +25,7 @@ Keep the reply field below the messages and the submit button on its own row. Th
 
 Replies stay with the conversation across reloads and artifact revisions. Posting on a resolved thread keeps it resolved. The conversation labels author messages **Author** and messages written through the owner CLI **Agent**. Older messages show **Reviewer** when their source is unknown. The CLI includes attribution and replies in the same lookup as the original comment.
 
-Use a bottom-right drawer on desktop. On phones, keep the drawer at the bottom and the toolbar directly above it. Let the reviewer change drawer height with a grip or a labeled button. When the software keyboard opens, keep the reply and submit controls within the visible viewport. Preserve the safe-area insets and avoid moving focus into a field just because the reviewer opened a thread.
+On desktop, the drawer opens above the toolbar in the lower-right corner. On phones, it opens at 80% height over a dim, blurred backdrop. Tap the backdrop to close the drawer. Use the grip or the expand button to open the full-height drawer. The drawer adapts to the visible viewport when the keyboard opens. Opening a conversation keeps focus on the thread so the reviewer can read it before typing.
 
 ## Selection coverage
 

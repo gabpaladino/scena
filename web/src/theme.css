@@ -2,6 +2,13 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
 
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("./assets/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 @custom-variant phone {
   @media (max-width: 660px), (pointer: coarse) and (max-height: 500px) {
     @slot;
@@ -10,48 +17,51 @@
 @custom-variant touch (@media (any-pointer: coarse));
 
 @theme inline {
-  --color-frame: var(--graphite-frame);
-  --color-panel: var(--graphite-panel);
-  --color-field: var(--graphite-field);
-  --color-border: var(--graphite-border);
-  --color-ink: var(--graphite-text);
-  --color-muted: var(--graphite-muted);
-  --color-action: var(--graphite-action);
-  --color-active: var(--graphite-active);
-  --color-on-action: var(--graphite-on-action);
-  --color-avatar: var(--graphite-avatar);
-  --color-avatar-alt: var(--graphite-avatar-alt);
-  --radius-control: 2px;
-  --radius-surface: 3px;
-  --shadow-lift: 0 8px 24px #08080a38, 0 2px 6px #08080a24;
+  --color-frame: var(--amber-frame);
+  --color-panel: var(--amber-panel);
+  --color-field: var(--amber-field);
+  --color-border: var(--amber-border);
+  --color-ink: var(--amber-text);
+  --color-muted: var(--amber-muted);
+  --color-action: var(--amber-action);
+  --color-active: var(--amber-active);
+  --color-on-action: var(--amber-on-action);
+  --color-avatar: var(--amber-avatar);
+  --color-avatar-alt: var(--amber-avatar-alt);
+  --color-accent: var(--amber-accent);
+  --color-accent-ink: var(--amber-accent-ink);
+  --radius-control: 3px;
+  --radius-surface: 5px;
+  --shadow-lift: 0 12px 32px #07050366, 0 2px 6px #0705033d;
 }
 
 @layer base {
   :root {
     color-scheme: light dark;
-    font: 1rem/1.4 system-ui, sans-serif;
-    --graphite-frame: #171719;
-    --graphite-panel: #202023;
-    --graphite-field: #17171a;
-    --graphite-border: #3b3b42;
-    --graphite-field-border: #66666c;
-    --graphite-focus: #b5b5bb;
-    --graphite-text: #f1f1f3;
-    --graphite-muted: #aeafb9;
-    --graphite-action: #eeeef0;
-    --graphite-on-action: #19191c;
-    --graphite-hover: #2c2c2f;
-    --graphite-active: #363639;
-    --graphite-pressed: #444447;
-    --graphite-disabled: #92929f;
-    --graphite-disabled-action: #b5b5ba;
-    --graphite-on-disabled-action: #47474b;
-    --graphite-avatar: #383840;
-    --graphite-avatar-alt: #2f2f37;
-    --graphite-accent: #a4aaff;
-    --graphite-accent-ink: #19192a;
-    --graphite-selection-fill: #8b91ff24;
-    --graphite-scrim: #08080b77;
+    font: 1rem/1.4 "Instrument Sans", system-ui, sans-serif;
+    --amber-frame: #0b0a09;
+    --amber-panel: #12110f;
+    --amber-field: #0b0a08;
+    --amber-border: #3d372c;
+    --amber-field-border: #706459;
+    --amber-focus: #e0ce8f;
+    --amber-text: #faf9fc;
+    --amber-muted: #c0b9aa;
+    --amber-action: #f3f2f4;
+    --amber-on-action: #161619;
+    --amber-hover: #27231b;
+    --amber-active: #302a21;
+    --amber-pressed: #40372a;
+    --amber-disabled: #a39a89;
+    --amber-disabled-action: #b5b5ba;
+    --amber-on-disabled-action: #47474b;
+    --amber-avatar: #302a21;
+    --amber-avatar-alt: #352d1e;
+    --amber-accent: #e0ce8f;
+    --amber-outline: #a98a39;
+    --amber-accent-ink: #29230f;
+    --amber-selection-fill: #e0ce8f24;
+    --amber-scrim: #08080b77;
     --ease-control: cubic-bezier(.4, 0, .2, 1);
     --ease-reveal: cubic-bezier(.16, 1, .3, 1);
     --motion-control: 180ms;
@@ -62,16 +72,16 @@
   }
 
   * { box-sizing: border-box; }
-  body { margin: 0; color: var(--graphite-text); background: var(--graphite-frame); overflow: hidden; }
+  body { margin: 0; color: var(--amber-text); background: var(--amber-frame); overflow: hidden; }
   button, input, textarea { font: inherit; }
-  ::selection { background: var(--graphite-action); color: var(--graphite-on-action); }
-  :focus-visible { outline: 2px solid var(--graphite-focus); outline-offset: -2px; }
+  ::selection { background: var(--amber-action); color: var(--amber-on-action); }
+  :focus-visible { outline: 2px solid var(--amber-focus); outline-offset: -2px; }
 }
 
 @layer components {
   .review-shell {
     color-scheme: dark;
-    scrollbar-color: var(--graphite-field-border) var(--graphite-panel);
+    scrollbar-color: var(--amber-field-border) var(--amber-panel);
     position: fixed;
     inset: var(--shell-offset, 0px) 0 auto;
     height: var(--shell-height, 100dvh);
@@ -85,28 +95,37 @@
 
   .review-dock {
     position: absolute;
-    inset: auto 0 0;
+    inset: auto 14px 12px auto;
     z-index: 5;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-end;
     gap: 6px;
+    max-width: calc(100% - 28px);
     pointer-events: none;
   }
 
-  .review-dock[data-expanded="true"] { bottom: 8px; }
+  .review-toolbar { order: 1; }
+  .review-dock[data-expanded="true"] .review-toolbar {
+    background-image: linear-gradient(165deg, #29251e, #171512 54%, #0e0d0b);
+  }
   .review-dock[data-drawer="true"] {
-    inset: auto 20px 12px;
-    align-items: flex-end;
     max-height: calc(100% - 20px);
   }
 
   .inbox-drawer {
-    width: min(392px, 100%);
+    position: relative;
+    inset: auto;
+    width: min(392px, calc(100vw - 48px));
+    height: auto;
     max-height: min(590px, calc(var(--shell-height, 100dvh) - 116px));
+    margin: 0;
+    padding: 0;
+    color: var(--amber-text);
     overflow: hidden auto;
     overscroll-behavior: contain;
     scroll-padding-block: 8px;
+    background-image: radial-gradient(ellipse 125% 70px at 73% 0%, #353027, #221f19 44%, transparent);
     animation: drawer-enter var(--motion-control) var(--ease-reveal) both;
   }
 
@@ -130,12 +149,13 @@
     z-index: 1;
     width: max-content;
     max-width: 9rem;
-    border: 1px solid var(--graphite-border);
+    border: 1px solid var(--amber-border);
     border-radius: var(--radius-control);
     padding: 4px 6px;
-    background: var(--graphite-panel);
-    color: var(--graphite-text);
-    font: .75rem/1.25 system-ui, sans-serif;
+    background: var(--amber-panel);
+    color: var(--amber-text);
+    font-size: .75rem;
+    line-height: 1.25;
     text-align: center;
     translate: -50% 2px;
     opacity: 0;
@@ -150,7 +170,7 @@
   .review-button {
     cursor: pointer;
     background-color: transparent;
-    color: var(--graphite-action);
+    color: var(--amber-action);
     border: 1px solid transparent;
     transition: background-color var(--motion-control) var(--ease-control),
       border-color var(--motion-control) var(--ease-control),
@@ -158,56 +178,61 @@
   }
 
   .review-button-surface {
-    border-color: var(--graphite-border);
-    background-color: var(--graphite-panel);
+    border-color: var(--amber-border);
+    background-color: var(--amber-panel);
   }
 
   @media (hover: hover) {
-    .review-button:enabled:hover { background-color: var(--graphite-hover); }
+    .review-button:enabled:hover { background-color: var(--amber-hover); }
     .review-button-primary:enabled:hover { background-color: #fff; }
     .review-button:enabled:hover:is([aria-pressed="true"], [aria-expanded="true"], [data-popup-open]) {
-      background-color: var(--graphite-pressed);
+      background-color: var(--amber-pressed);
     }
   }
 
   .review-button[aria-pressed="true"],
   .review-button[aria-expanded="true"],
   .review-button[data-popup-open] {
-    border-color: var(--graphite-field-border);
-    background-color: var(--graphite-active);
+    border-color: var(--amber-field-border);
+    background-color: var(--amber-active);
   }
   .review-button:enabled:active {
-    background-color: var(--graphite-pressed);
+    background-color: var(--amber-pressed);
     transition-duration: 70ms;
   }
   .review-button[aria-busy="true"] { cursor: progress; }
   .review-button:is(:disabled, [data-disabled]) {
     cursor: not-allowed;
-    color: var(--graphite-disabled);
+    color: var(--amber-disabled);
   }
 
   .review-button-primary {
-    border-color: var(--graphite-action);
-    background-color: var(--graphite-action);
-    color: var(--graphite-on-action);
+    border-color: var(--amber-action);
+    background-color: var(--amber-action);
+    color: var(--amber-on-action);
   }
-  .review-button-primary:focus-visible { outline-color: var(--graphite-on-action); }
+  .review-button-primary:focus-visible { outline-color: var(--amber-on-action); }
   .review-button-primary:enabled:active { background-color: #d2d2d5; }
   .review-button-primary:is(:disabled, [data-disabled]) {
-    border-color: var(--graphite-disabled-action);
-    background-color: var(--graphite-disabled-action);
-    color: var(--graphite-on-disabled-action);
+    border-color: var(--amber-disabled-action);
+    background-color: var(--amber-disabled-action);
+    color: var(--amber-on-disabled-action);
   }
 
   .review-field {
-    border: 1px solid var(--graphite-field-border);
-    background: var(--graphite-field);
-    color: var(--graphite-text);
-    caret-color: var(--graphite-text);
+    border: 1px solid var(--amber-field-border);
+    background: var(--amber-field);
+    color: var(--amber-text);
+    caret-color: var(--amber-text);
     transition: border-color var(--motion-control) var(--ease-control);
   }
-  .review-field::placeholder { color: var(--graphite-muted); opacity: 1; }
-  .review-field:focus { border-color: var(--graphite-focus); }
+  .inbox-drawer .review-button-primary:is(:disabled, [data-disabled]) {
+    border-color: var(--amber-border);
+    background-color: var(--amber-hover);
+    color: var(--amber-muted);
+  }
+  .review-field::placeholder { color: var(--amber-muted); opacity: 1; }
+  .review-field:focus { border-color: var(--amber-focus); }
 
   .review-menu {
     color-scheme: dark;
@@ -221,23 +246,23 @@
   }
   .review-menu-item { transition: background-color var(--motion-exit) var(--ease-control); }
   .review-menu-item[data-highlighted] {
-    background-color: var(--graphite-active);
-    outline: 1px solid var(--graphite-focus);
+    background-color: var(--amber-active);
+    outline: 1px solid var(--amber-focus);
     outline-offset: -1px;
   }
-  .review-menu-item:active { background-color: var(--graphite-pressed); }
+  .review-menu-item:active { background-color: var(--amber-pressed); }
 
   .artifact-frame { color-scheme: light dark; }
 
   .inspect-overlay { contain: layout paint; }
   .inspect-outline {
-    border: 1px solid var(--graphite-accent);
-    background: var(--graphite-selection-fill);
-    box-shadow: inset 0 0 0 1px #1a19376b;
+    border: 1px solid var(--amber-outline);
+    background: var(--amber-selection-fill);
+    box-shadow: inset 0 0 0 1px #2017096b;
   }
   .inspect-label {
-    background: var(--graphite-accent);
-    color: var(--graphite-accent-ink);
+    background: var(--amber-accent);
+    color: var(--amber-accent-ink);
   }
   .inspect-overlay[data-glide] { --inspect-travel: var(--motion-inspect) var(--ease-reveal); }
   .inspect-overlay[data-glide] .inspect-outline {
@@ -254,16 +279,16 @@
   }
   .review-pin-button:focus-visible { outline-color: transparent; }
   .review-pin-button:focus-visible .review-pin {
-    outline: 2px solid var(--graphite-focus);
+    outline: 2px solid var(--amber-focus);
     outline-offset: -3px;
   }
-  .review-pin-button[aria-current="true"]:focus-visible .review-pin { outline-color: var(--graphite-on-action); }
+  .review-pin-button[aria-current="true"]:focus-visible .review-pin { outline-color: var(--amber-on-action); }
   @media (hover: hover) {
-    .review-pin-button:hover:focus-visible .review-pin { outline-color: var(--graphite-on-action); }
+    .review-pin-button:hover:focus-visible .review-pin { outline-color: var(--amber-on-action); }
   }
 
   .identity-backdrop {
-    background-color: var(--graphite-scrim);
+    background-color: var(--amber-scrim);
     backdrop-filter: blur(5px);
     transition: opacity var(--motion-reveal) var(--ease-control);
   }
@@ -285,19 +310,36 @@
       padding-right: max(5px, env(safe-area-inset-right));
       padding-left: max(5px, env(safe-area-inset-left));
     }
-    .review-dock[data-drawer="true"] { inset: auto 5px 6px; align-items: center; gap: 6px; }
-    .inbox-drawer { width: 100%; max-height: 58dvh; }
-    .inbox-drawer[data-size="expanded"],
-    [data-keyboard="true"] .inbox-drawer { max-height: calc(var(--shell-height, 100dvh) - 66px); }
+    .review-dock { inset: auto 4px 6px auto; max-width: calc(100% - 8px); }
+    .inbox-drawer:modal {
+      --phone-drawer-height: calc(var(--shell-height, 100dvh) * .8);
+      position: fixed;
+      inset: calc(var(--shell-offset, 0px) + var(--shell-height, 100dvh) - var(--phone-drawer-height)) 0 auto;
+      width: 100%;
+      height: var(--phone-drawer-height);
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      border-width: 1px 0 0;
+      border-radius: 8px 8px 0 0;
+      animation-name: phone-drawer-enter;
+    }
+    .inbox-drawer:modal::backdrop {
+      background-color: #0a0a0c70;
+      backdrop-filter: blur(4px);
+    }
+    .inbox-drawer:modal[data-size="expanded"],
+    [data-keyboard="true"] .inbox-drawer:modal { --phone-drawer-height: var(--shell-height, 100dvh); }
     [data-keyboard="true"] .inbox-drawer {
       --inbox-content-min: 3.75rem;
       --inbox-scroll-chain: auto;
     }
-    [data-keyboard="true"] .review-dock[data-drawer="true"] { max-height: calc(100% - 8px); }
-    [data-keyboard="true"] .review-toolbar [data-tip]::after,
-    .review-dock:has(.inbox-drawer[data-size="expanded"]) .review-toolbar [data-tip]::after {
-      inset: calc(100% + 4px) auto auto 50%;
-    }
+  }
+
+  @keyframes phone-drawer-enter {
+    from { opacity: .7; translate: 0 22px; }
+    to { opacity: 1; translate: 0 0; }
   }
 
   @media (max-height: 360px) {
@@ -314,7 +356,7 @@
       --motion-exit: 0ms;
       --motion-inspect: 0ms;
     }
-    .inbox-drawer, .inbox-content { animation: none; }
+    .inbox-drawer, .inbox-drawer:modal, .inbox-content { animation: none; }
     .review-button:enabled:active { transition-duration: 0ms; }
     .review-toolbar [data-tip]::after { translate: -50% 0; }
   }
