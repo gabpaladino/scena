@@ -93,6 +93,18 @@ pub struct Review {
     pub threads: Vec<SnapshotThread>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ReviewSummary {
+    pub review: String,
+    pub title: String,
+    pub revision: String,
+    pub version: i64,
+    pub open_threads: i64,
+    pub total_threads: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(untagged)]
@@ -422,6 +434,23 @@ impl Store {
                 && metadata.uid() == rustix::process::geteuid().as_raw(),
             "review storage requires a private directory"
         );
+        Self::init_database(directory, false).await
+    }
+
+    pub(super) async fn open_hosted(directory: &Path) -> anyhow::Result<Self> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(directory)?;
+        let metadata = directory.symlink_metadata()?;
+        ensure!(
+            metadata.is_dir() && metadata.uid() == rustix::process::geteuid().as_raw(),
+            "hosted storage directory must be owned by the running user"
+        );
+        Self::init_database(directory, true).await
+    }
+
+    async fn init_database(directory: &Path, hosted: bool) -> anyhow::Result<Self> {
         let path = directory.join("reviews.sqlite3");
         let database = OpenOptions::new()
             .read(true)
@@ -435,7 +464,7 @@ impl Store {
             path.symlink_metadata()?.is_file()
                 && metadata.is_file()
                 && metadata.nlink() == 1
-                && metadata.mode() & 0o077 == 0
+                && (hosted || metadata.mode() & 0o077 == 0)
                 && metadata.uid() == rustix::process::geteuid().as_raw(),
             "review database must be a private, owner-owned regular file"
         );
@@ -492,6 +521,21 @@ impl Store {
                 "replies",
                 "actor",
                 "ALTER TABLE replies ADD COLUMN actor TEXT",
+            ),
+            (
+                "registrations",
+                "title",
+                "ALTER TABLE registrations ADD COLUMN title TEXT",
+            ),
+            (
+                "registrations",
+                "created_at",
+                "ALTER TABLE registrations ADD COLUMN created_at TEXT",
+            ),
+            (
+                "registrations",
+                "updated_at",
+                "ALTER TABLE registrations ADD COLUMN updated_at TEXT",
             ),
         ] {
             let exists: bool = sqlx::query_scalar(
@@ -556,6 +600,164 @@ impl Store {
         let changed = sqlx::query("UPDATE registrations SET source_status=?,version=version+1 WHERE review=? AND source_status!=?")
             .bind(status).bind(review).bind(status).execute(&self.0).await?;
         Ok(changed.rows_affected() != 0)
+    }
+
+    pub async fn publish(
+        &self,
+        doc: Document,
+        review_id: Option<&str>,
+        title: Option<&str>,
+    ) -> Result<(String, String, i64, String, bool)> {
+        let explicit_title = match title {
+            Some(raw) => {
+                let trimmed = raw.trim();
+                if raw.chars().any(char::is_control) || trimmed.chars().count() > 160 {
+                    return Err(StoreError::Invalid);
+                }
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            }
+            None => None,
+        };
+        let revision = format!("{:x}", Sha256::digest(doc.html.as_bytes()));
+        let extracted_title = crate::portable::extract_title(&doc.html);
+        let mut tx = self.0.begin().await?;
+        let (artifact, review, version, resolved_title, changed) = if let Some(id) = review_id {
+            let row = sqlx::query(
+                "SELECT artifact, title, revision, version FROM registrations WHERE review=?",
+            )
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let artifact: String = row.try_get("artifact")?;
+            let existing_title: Option<String> = row.try_get("title")?;
+            let existing_revision: String = row.try_get("revision")?;
+            let existing_version: i64 = row.try_get("version")?;
+            let resolved_title = explicit_title
+                .or_else(|| existing_title.clone())
+                .or(extracted_title)
+                .unwrap_or_else(|| "Untitled artifact".to_owned());
+            let changed = existing_revision != revision
+                || existing_title.as_deref() != Some(resolved_title.as_str());
+            let version = if changed {
+                sqlx::query(
+                    "UPDATE registrations SET revision=?, title=?, source_status='available',
+                     version=version+1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                     WHERE review=?",
+                )
+                .bind(&revision)
+                .bind(&resolved_title)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                existing_version + 1
+            } else {
+                existing_version
+            };
+            (artifact, id.to_owned(), version, resolved_title, changed)
+        } else {
+            let artifact = Uuid::new_v4().to_string();
+            let review = Uuid::new_v4().to_string();
+            let resolved_title = explicit_title
+                .or(extracted_title)
+                .unwrap_or_else(|| "Untitled artifact".to_owned());
+            let path = format!("published/{review}").into_bytes();
+            sqlx::query(
+                "INSERT INTO registrations(artifact,review,path,revision,title,created_at,updated_at)
+                 VALUES(?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+            )
+            .bind(&artifact)
+            .bind(&review)
+            .bind(&path)
+            .bind(&revision)
+            .bind(&resolved_title)
+            .execute(&mut *tx)
+            .await?;
+            (artifact, review, 1, resolved_title, true)
+        };
+        sqlx::query(
+            "INSERT INTO revisions VALUES(?,?,?,?) ON CONFLICT(artifact,digest) DO NOTHING",
+        )
+        .bind(&artifact)
+        .bind(&revision)
+        .bind(doc.html.as_bytes())
+        .bind(doc.bridge_offset as i64)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok((review, revision, version, resolved_title, changed))
+    }
+
+    pub async fn list_reviews(&self) -> Result<Vec<ReviewSummary>> {
+        let rows = sqlx::query(
+            "SELECT r.review, COALESCE(r.title, 'Untitled artifact') AS title, r.revision, r.version,
+                    COALESCE(r.created_at, '') AS created_at, COALESCE(r.updated_at, '') AS updated_at,
+                    COUNT(t.thread) AS total_threads,
+                    COALESCE(SUM(CASE WHEN t.lifecycle='open' THEN 1 ELSE 0 END), 0) AS open_threads
+             FROM registrations r
+             LEFT JOIN threads t ON t.review = r.review
+             GROUP BY r.review
+             ORDER BY COALESCE(r.updated_at, '') DESC, r.rowid DESC",
+        )
+        .fetch_all(&self.0)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(ReviewSummary {
+                    review: row.try_get("review")?,
+                    title: row.try_get("title")?,
+                    revision: row.try_get("revision")?,
+                    version: row.try_get("version")?,
+                    open_threads: row.try_get("open_threads")?,
+                    total_threads: row.try_get("total_threads")?,
+                    created_at: row.try_get("created_at")?,
+                    updated_at: row.try_get("updated_at")?,
+                })
+            })
+            .collect()
+    }
+
+    pub async fn export_html(&self, review: &str) -> Result<(String, String)> {
+        let (title, html): (String, String) = sqlx::query_as(
+            "SELECT COALESCE(r.title, r.review), CAST(rev.html AS TEXT)
+             FROM registrations r
+             JOIN revisions rev ON rev.artifact = r.artifact AND rev.digest = r.revision
+             WHERE r.review = ?",
+        )
+        .bind(review)
+        .fetch_one(&self.0)
+        .await?;
+        Ok((title, html))
+    }
+
+    pub async fn delete_review(&self, review: &str) -> Result<()> {
+        let mut tx = self.0.begin().await?;
+        let artifact: String =
+            sqlx::query_scalar("SELECT artifact FROM registrations WHERE review=?")
+                .bind(review)
+                .fetch_one(&mut *tx)
+                .await?;
+        sqlx::query("DELETE FROM replies WHERE review=?")
+            .bind(review)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM threads WHERE review=?")
+            .bind(review)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM invites WHERE review=?")
+            .bind(review)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM revisions WHERE artifact=?")
+            .bind(&artifact)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM registrations WHERE review=?")
+            .bind(review)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     pub async fn snapshot(&self, id: &str) -> Result<Review> {
@@ -928,10 +1130,12 @@ fn canonical_attempt(attempt: &str) -> Result<String> {
 }
 
 async fn bump_version(conn: &mut SqliteConnection, review: &str) -> Result<()> {
-    sqlx::query("UPDATE registrations SET version=version+1 WHERE review=?")
-        .bind(review)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "UPDATE registrations SET version=version+1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE review=?",
+    )
+    .bind(review)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

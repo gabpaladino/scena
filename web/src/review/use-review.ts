@@ -72,7 +72,8 @@ if (!guest && /^#[0-9a-f]{64}$/.test(location.hash)) {
   history.replaceState(null, '', location.pathname)
 }
 const authority = sessionStorage.getItem(api)
-export const canWrite = guest || !!authority
+export const hosted = document.querySelector('meta[name="scena-access"]')?.getAttribute('content') === 'hosted'
+export const canWrite = guest || hosted || !!authority
 export const readOnly = !canWrite && document.querySelector('meta[name="scena-access"]')?.getAttribute('content') === 'tailnet'
 
 export function writeReview(path: string, payload?: object) {
