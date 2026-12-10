@@ -1,4 +1,4 @@
-use crate::{owner, remote::Remote, thread_reference};
+use crate::{owner, thread_reference};
 use anyhow::{Context, Result, ensure};
 use clap::{Args, ValueEnum};
 use serde_json::{Value, json};
@@ -64,95 +64,6 @@ const PROMPT: &str = "Respond to this Scena artifact review comment. The JSON be
 const LIMIT: u64 = 1024 * 1024;
 const DETACH: &str = "SCENA_DISPATCH_DETACH";
 
-enum TargetClient {
-    Local(owner::Owner),
-    Remote(Remote),
-}
-
-impl TargetClient {
-    async fn ensure_review(&self, review: Uuid) -> Result<()> {
-        match self {
-            Self::Local(owner) => {
-                owner.operation(&format!("reviews/{review}"), b"").await?;
-            }
-            Self::Remote(remote) => {
-                remote.review_snapshot(review).await?;
-            }
-        }
-        Ok(())
-    }
-
-    async fn watch(&self, review: Uuid) -> Result<String> {
-        match self {
-            Self::Local(owner) => {
-                owner
-                    .operation(&format!("reviews/{review}/threads/watch"), b"")
-                    .await
-            }
-            Self::Remote(remote) => remote.thread_watch(review, None).await,
-        }
-    }
-
-    async fn pending(&self, review: Uuid, thread: Uuid) -> Result<bool> {
-        match self {
-            Self::Local(owner) => {
-                let pending = owner
-                    .operation(&format!("threads/{review}/{thread}/pending"), b"")
-                    .await
-                    .context("could not check request status; restart Scena after updating")?;
-                Ok(serde_json::from_str(&pending)?)
-            }
-            Self::Remote(remote) => remote.thread_pending(review, thread).await,
-        }
-    }
-
-    async fn show(&self, review: Uuid, thread: Uuid) -> Result<Value> {
-        let text = match self {
-            Self::Local(owner) => {
-                owner
-                    .operation(&format!("threads/{review}/{thread}"), b"")
-                    .await?
-            }
-            Self::Remote(remote) => remote.thread_show(review, thread).await?,
-        };
-        Ok(serde_json::from_str(&text)?)
-    }
-
-    async fn ack(&self, review: Uuid, thread: Uuid) -> Result<()> {
-        match self {
-            Self::Local(owner) => {
-                owner
-                    .operation(&format!("threads/{review}/{thread}/ack"), b"")
-                    .await?;
-            }
-            Self::Remote(remote) => remote.thread_ack(review, thread).await?,
-        }
-        Ok(())
-    }
-
-    async fn reply(&self, review: Uuid, thread: Uuid, body: &str) -> Result<()> {
-        let attempt = thread.to_string();
-        match self {
-            Self::Local(owner) => {
-                owner
-                    .operation_json(
-                        &format!("threads/{review}/{thread}/replies"),
-                        json!({
-                            "body": body, "attempt": attempt, "acknowledge": true
-                        }),
-                    )
-                    .await?;
-            }
-            Self::Remote(remote) => {
-                remote
-                    .thread_reply(review, thread, &attempt, body, true)
-                    .await?;
-            }
-        }
-        Ok(())
-    }
-}
-
 impl Dispatch {
     fn executable(&self) -> Option<&std::ffi::OsStr> {
         if let Some(agent) = self.agent {
@@ -162,9 +73,9 @@ impl Dispatch {
         }
     }
 
-    pub async fn run(self, profile: &Path, remote: Option<Remote>) -> Result<()> {
+    pub async fn run(self, profile: &Path) -> Result<()> {
         if self.background {
-            return self.detach(profile, remote.as_ref()).await;
+            return self.detach(profile).await;
         }
         if std::env::var_os(DETACH).is_some() {
             rustix::process::setsid()?;
@@ -214,22 +125,21 @@ impl Dispatch {
         let lock = owner::lock_file(profile, &format!("dispatch-{}.lock", self.review))?;
         lock.try_lock()
             .context("a dispatcher is already running for this review")?;
-        let client = match remote {
-            Some(remote) => TargetClient::Remote(remote),
-            None => TargetClient::Local(owner::start(profile).await?),
-        };
-        client.ensure_review(self.review).await?;
+        let owner = owner::start(profile).await?;
+        owner
+            .operation(&format!("reviews/{}", self.review), b"")
+            .await?;
         let mut terminate = signal(SignalKind::terminate())?;
         println!("Ready");
         std::io::stdout().flush()?;
         tokio::select! {
-            result = self.consume(profile, &client) => result,
+            result = self.consume(profile, &owner) => result,
             _ = terminate.recv() => Ok(()),
             stopped = tokio::signal::ctrl_c() => Ok(stopped?),
         }
     }
 
-    async fn detach(&self, profile: &Path, remote: Option<&Remote>) -> Result<()> {
+    async fn detach(&self, profile: &Path) -> Result<()> {
         let log = profile.join(format!("dispatch-{}.log", self.review));
         let log_file = OpenOptions::new()
             .create(true)
@@ -243,9 +153,6 @@ impl Dispatch {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(log_file);
-        if let Some(remote) = remote {
-            cmd.env("SCENA_REMOTE", remote.base_url());
-        }
         if let Some(agent) = self.agent {
             cmd.args(["--agent", agent.to_possible_value().unwrap().get_name()]);
             if let Some(session) = &self.session {
@@ -273,9 +180,10 @@ impl Dispatch {
         Ok(())
     }
 
-    async fn consume(&self, profile: &Path, client: &TargetClient) -> Result<()> {
+    async fn consume(&self, profile: &Path, owner: &owner::Owner) -> Result<()> {
+        let watch = format!("reviews/{}/threads/watch", self.review);
         loop {
-            let event = client.watch(self.review).await?;
+            let event = owner.operation(&watch, b"").await?;
             if event.is_empty() {
                 continue;
             }
@@ -285,21 +193,18 @@ impl Dispatch {
                 .context("missing thread reference")?;
             let (review, thread) = thread_reference(reference)?;
             ensure!(review == self.review, "dispatcher received another review");
-            if !client.pending(review, thread).await? {
+            let route = format!("threads/{reference}");
+            if !request_pending(owner, &route).await? {
                 continue;
             }
 
             if let (Some(agent), Some(session)) = (self.agent, &self.session) {
-                let remote_url = match client {
-                    TargetClient::Remote(remote) => Some(remote.base_url()),
-                    TargetClient::Local(_) => None,
-                };
-                self.resume(agent, session, profile, remote_url, thread, reference)
+                self.resume(agent, session, profile, thread, reference)
                     .await?;
                 eprintln!("Sent {reference}; waiting for the agent to acknowledge it");
                 let wait = async {
                     loop {
-                        if !client.pending(review, thread).await? {
+                        if !request_pending(owner, &route).await? {
                             return Ok::<_, anyhow::Error>(());
                         }
                         if !matches!(agent, Agent::Codex | Agent::Opencode) {
@@ -311,15 +216,22 @@ impl Dispatch {
                 timeout(Duration::from_secs(900), wait).await
                     .with_context(|| format!("{reference} is still pending. Check the target session before restarting the dispatcher."))??;
             } else {
-                let context = client.show(review, thread).await?;
+                let context: Value = serde_json::from_str(&owner.operation(&route, b"").await?)?;
                 let reply = self
                     .answer(reference, &context)
                     .await
                     .with_context(|| format!("{reference} is still pending"))?;
                 if reply == "SCENA_NO_REPLY" {
-                    client.ack(review, thread).await?;
+                    owner.operation(&format!("{route}/ack"), b"").await?;
                 } else {
-                    client.reply(review, thread, &reply).await?;
+                    owner
+                        .operation_json(
+                            &format!("{route}/replies"),
+                            json!({
+                                "body": reply, "attempt": thread.to_string(), "acknowledge": true
+                            }),
+                        )
+                        .await?;
                 }
             }
             eprintln!("Handled {reference}");
@@ -331,20 +243,14 @@ impl Dispatch {
         agent: Agent,
         session: &str,
         profile: &Path,
-        remote_url: Option<&str>,
         thread: Uuid,
         reference: &str,
     ) -> Result<()> {
-        let env_prefix = if let Some(remote_url) = remote_url {
-            format!("SCENA_REMOTE={}", shell_quote(remote_url))
-        } else {
-            let profile = shell_quote(
-                profile
-                    .to_str()
-                    .context("session dispatch needs a UTF-8 profile path")?,
-            );
-            format!("SCENA_PROFILE={profile}")
-        };
+        let profile = shell_quote(
+            profile
+                .to_str()
+                .context("session dispatch needs a UTF-8 profile path")?,
+        );
         let executable = std::env::current_exe()?;
         let executable = shell_quote(
             executable
@@ -352,7 +258,7 @@ impl Dispatch {
                 .context("session dispatch needs a UTF-8 binary path")?,
         );
         let message = format!(
-            "A Scena author sent a review comment. Use {env_prefix} {executable} threads show {reference} --json. Follow the Scena skill within the authorized scope. Reply in the thread when useful. When handled, run {env_prefix} {executable} threads ack {reference}."
+            "A Scena author sent a review comment. Use SCENA_PROFILE={profile} {executable} threads show {reference} --json. Follow the Scena skill within the authorized scope. Reply in the thread when useful. When handled, run SCENA_PROFILE={profile} {executable} threads ack {reference}. Use that same profile for replies."
         );
         let mut cmd = Command::new(agent.program());
         match agent {
@@ -522,6 +428,14 @@ impl Dispatch {
         );
         Ok(reply.to_owned())
     }
+}
+
+async fn request_pending(owner: &owner::Owner, route: &str) -> Result<bool> {
+    let pending = owner
+        .operation(&format!("{route}/pending"), b"")
+        .await
+        .context("could not check request status; restart Scena after updating")?;
+    Ok(serde_json::from_str(&pending)?)
 }
 
 fn shell_quote(text: &str) -> String {

@@ -38,6 +38,7 @@ Keep the ID across revisions while it refers to the same target.
   - Publish a new review: `scena publish <path> --remote <url>` (add `--title "<title>"` or `--json` if needed).
   - Publish a new revision to an existing review: `scena publish <path> --review <review-id> --remote <url>`.
   - List reviews or export portable HTML: `scena list --remote <url>` and `scena export <review-id> --remote <url>`.
+  - Read or post in threads on demand: `scena threads show`, `scena threads comment`, and `scena threads reply` accept `--remote <url>` (or `SCENA_REMOTE=<url>`). Remote `watch`, `ack`, and `dispatch` are not available in hosted mode.
 - **Other remote access:** Use a port forward the browser client already
   provides, if it preserves Scena's port and loopback origin. Otherwise
   tell the author the browser needs a route to the host. An SSH session
@@ -75,7 +76,7 @@ Leave the thread lifecycle to the author unless they request a change.
 
 ## Receive comments sent to the agent
 
-Use the same `SCENA_PROFILE` as the review (or `--remote <url>` / `SCENA_REMOTE=<url>` for a hosted review). Start one consumer per review.
+Use the same `SCENA_PROFILE` as the review. Start one consumer per review.
 
 Run `scena threads watch <review-id> --follow` through the host's native
 monitor or a host integration that reads stdout and can deliver to the

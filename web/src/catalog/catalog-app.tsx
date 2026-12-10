@@ -25,8 +25,6 @@ export function CatalogApp() {
   const [reviews, setReviews] = useState<ReviewSummary[]>()
   const [error, setError] = useState('')
   const [publishing, setPublishing] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState<string>()
-  const [deleting, setDeleting] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -68,21 +66,6 @@ export function CatalogApp() {
     } finally {
       setPublishing(false)
       if (fileInput.current) fileInput.current.value = ''
-    }
-  }
-
-  async function handleDelete(reviewId: string) {
-    setDeleting(true)
-    setError('')
-    try {
-      const response = await fetch(`/api/reviews/${reviewId}`, { method: 'DELETE' })
-      if (!response.ok) throw Error(`Delete failed (${response.status})`)
-      setConfirmDelete(undefined)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete review')
-    } finally {
-      setDeleting(false)
     }
   }
 
@@ -179,34 +162,6 @@ export function CatalogApp() {
                   >
                     Download
                   </a>
-                  {confirmDelete === item.review ? (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={deleting}
-                        onClick={() => void handleDelete(item.review)}
-                        className="inline-flex h-8 cursor-pointer items-center rounded-control border border-solid border-border bg-action px-2.5 text-xs font-medium text-on-action disabled:opacity-60"
-                      >
-                        {deleting ? 'Deleting…' : 'Confirm'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deleting}
-                        onClick={() => setConfirmDelete(undefined)}
-                        className="inline-flex h-8 cursor-pointer items-center rounded-control border border-solid border-border bg-field px-2.5 text-xs text-muted hover:bg-active"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(item.review)}
-                      className="inline-flex h-8 cursor-pointer items-center rounded-control border border-solid border-border bg-field px-3 text-xs text-muted hover:bg-active hover:text-ink"
-                    >
-                      Delete
-                    </button>
-                  )}
                 </div>
               </li>
             ))}

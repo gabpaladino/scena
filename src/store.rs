@@ -438,6 +438,24 @@ impl Store {
     }
 
     pub(super) async fn open_hosted(directory: &Path) -> anyhow::Result<Self> {
+        let mut local_candidates = Vec::new();
+        if let Some(p) = std::env::var_os("SCENA_PROFILE") {
+            local_candidates.push(PathBuf::from(p));
+        }
+        if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()) {
+            local_candidates.push(xdg.join("scena"));
+        } else if let Some(home) = std::env::var_os("HOME") {
+            local_candidates.push(PathBuf::from(home).join(".local/state/scena"));
+        }
+        let target_canon = directory.canonicalize().unwrap_or_else(|_| directory.to_path_buf());
+        for candidate in local_candidates {
+            let cand_canon = candidate.canonicalize().unwrap_or(candidate);
+            ensure!(
+                target_canon != cand_canon,
+                "refusing to open local Scena profile as hosted data directory; use a dedicated --data-dir"
+            );
+        }
+
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -447,7 +465,31 @@ impl Store {
             metadata.is_dir() && metadata.uid() == rustix::process::geteuid().as_raw(),
             "hosted storage directory must be owned by the running user"
         );
-        Self::init_database(directory, true).await
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            ensure!(
+                !matches!(name.as_ref(), "owner.json" | "owner.lock" | "start.lock")
+                    && !name.ends_with(".html"),
+                "refusing to open local Scena profile as hosted data directory; use a dedicated --data-dir"
+            );
+        }
+        let store = Self::init_database(directory, true).await?;
+        let has_local_registrations: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM registrations WHERE CAST(path AS TEXT) NOT LIKE 'published/%')",
+        )
+        .fetch_one(&store.0)
+        .await?;
+        ensure!(
+            !has_local_registrations,
+            "database contains local workspace registrations; use a dedicated hosted --data-dir"
+        );
+        let marker = directory.join("hosted.json");
+        if !marker.exists() {
+            std::fs::write(&marker, "{\"mode\":\"hosted\",\"schema_version\":1}\n")?;
+        }
+        Ok(store)
     }
 
     async fn init_database(directory: &Path, hosted: bool) -> anyhow::Result<Self> {
@@ -727,37 +769,6 @@ impl Store {
         .fetch_one(&self.0)
         .await?;
         Ok((title, html))
-    }
-
-    pub async fn delete_review(&self, review: &str) -> Result<()> {
-        let mut tx = self.0.begin().await?;
-        let artifact: String =
-            sqlx::query_scalar("SELECT artifact FROM registrations WHERE review=?")
-                .bind(review)
-                .fetch_one(&mut *tx)
-                .await?;
-        sqlx::query("DELETE FROM replies WHERE review=?")
-            .bind(review)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("DELETE FROM threads WHERE review=?")
-            .bind(review)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("DELETE FROM invites WHERE review=?")
-            .bind(review)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("DELETE FROM revisions WHERE artifact=?")
-            .bind(&artifact)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("DELETE FROM registrations WHERE review=?")
-            .bind(review)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        Ok(())
     }
 
     pub async fn snapshot(&self, id: &str) -> Result<Review> {

@@ -57,9 +57,12 @@ function validThread(value: unknown): value is SnapshotThread {
       typeof value.status_version === 'number' && value.status_version >= 0))
 }
 
+const previewOrigin = document.querySelector('meta[name="scena-preview-origin"]')?.getAttribute('content') ?? ''
+
 function validSnapshot(value: unknown): value is Omit<Snapshot, 'threads'> & { threads: SnapshotThread[] } {
+  const previewPrefix = previewOrigin ? previewOrigin + '/preview/' : '/preview/'
   return isRecord(value) && typeof value.review === 'string' && typeof value.revision === 'string' &&
-    typeof value.preview === 'string' && value.preview.startsWith('/preview/') &&
+    typeof value.preview === 'string' && value.preview.startsWith(previewPrefix) &&
     typeof value.version === 'number' && Number.isSafeInteger(value.version) &&
     (value.source_status === 'available' || value.source_status === 'invalid' || value.source_status === 'unavailable') &&
     Array.isArray(value.threads) && value.threads.every(validThread)

@@ -1,6 +1,6 @@
 use crate::store::ReviewSummary;
 use anyhow::{Context, Result, ensure};
-use reqwest::{Client, StatusCode};
+use reqwest::Client;
 use serde_json::{Value, json};
 use std::time::Duration;
 use url::Url;
@@ -65,6 +65,7 @@ impl Remote {
         Ok(serde_json::from_str(&text)?)
     }
 
+    #[cfg(test)]
     pub async fn review_snapshot(&self, review: Uuid) -> Result<String> {
         let res = self
             .client
@@ -83,16 +84,6 @@ impl Remote {
         response_text(res).await
     }
 
-    pub async fn delete(&self, review: Uuid) -> Result<()> {
-        let res = self
-            .client
-            .delete(self.url(&format!("/api/reviews/{review}")))
-            .send()
-            .await?;
-        response_text(res).await?;
-        Ok(())
-    }
-
     pub async fn thread_show(&self, review: Uuid, thread: Uuid) -> Result<String> {
         let res = self
             .client
@@ -100,42 +91,6 @@ impl Remote {
             .send()
             .await?;
         response_text(res).await
-    }
-
-    pub async fn thread_watch(
-        &self,
-        review: Uuid,
-        waiting_for_ack: Option<Uuid>,
-    ) -> Result<String> {
-        let path = match waiting_for_ack {
-            Some(thread) => format!("/api/reviews/{review}/threads/watch?waiting_for_ack={thread}"),
-            None => format!("/api/reviews/{review}/threads/watch"),
-        };
-        let res = self.client.post(self.url(&path)).send().await?;
-        if res.status() == StatusCode::NO_CONTENT {
-            return Ok(String::new());
-        }
-        response_text(res).await
-    }
-
-    pub async fn thread_pending(&self, review: Uuid, thread: Uuid) -> Result<bool> {
-        let res = self
-            .client
-            .post(self.url(&format!("/api/threads/{review}/{thread}/pending")))
-            .send()
-            .await?;
-        let text = response_text(res).await?;
-        Ok(serde_json::from_str(&text)?)
-    }
-
-    pub async fn thread_ack(&self, review: Uuid, thread: Uuid) -> Result<()> {
-        let res = self
-            .client
-            .post(self.url(&format!("/api/threads/{review}/{thread}/ack")))
-            .send()
-            .await?;
-        response_text(res).await?;
-        Ok(())
     }
 
     pub async fn thread_comment(
@@ -164,7 +119,6 @@ impl Remote {
         thread: Uuid,
         attempt: &str,
         body: &str,
-        acknowledge: bool,
     ) -> Result<String> {
         let res = self
             .client
@@ -172,7 +126,7 @@ impl Remote {
             .json(&json!({
                 "attempt": attempt,
                 "body": body,
-                "acknowledge": acknowledge,
+                "acknowledge": false,
             }))
             .send()
             .await?;

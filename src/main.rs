@@ -103,18 +103,19 @@ enum Operation {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Delete a review from a hosted Scena instance.
-    Delete { review: Uuid },
     Serve {
         /// Listen address for hosted mode (for example 0.0.0.0:8787).
         #[arg(long)]
         listen: Option<String>,
-        /// Persistent storage directory for hosted mode.
+        /// Dedicated persistent storage directory for hosted mode (or set SCENA_DATA_DIR).
         #[arg(long)]
         data_dir: Option<PathBuf>,
-        /// Public base URL for generated review links (for example https://scena.example.com).
+        /// Public base URL for the hosted review app (or set SCENA_PUBLIC_URL, for example https://scena.example.com).
         #[arg(long)]
         public_url: Option<String>,
+        /// Separate origin serving sandboxed HTML previews (or set SCENA_PREVIEW_ORIGIN, for example https://scena-preview.example.com).
+        #[arg(long)]
+        preview_origin: Option<String>,
     },
     Stop,
 }
@@ -221,6 +222,7 @@ async fn main() -> Result<()> {
         listen,
         data_dir,
         public_url,
+        preview_origin,
     } = command
     {
         let listen = listen.or_else(|| {
@@ -235,14 +237,22 @@ async fn main() -> Result<()> {
                         .filter(|v| !v.is_empty())
                         .map(PathBuf::from)
                 })
-                .map(Ok)
-                .unwrap_or_else(owner::profile)?;
-            let public_url = public_url.or_else(|| {
-                std::env::var("SCENA_PUBLIC_URL")
-                    .ok()
-                    .filter(|v| !v.trim().is_empty())
-            });
-            service::serve_hosted(&listen, &data_dir, public_url).await?;
+                .context("hosted mode requires --data-dir or SCENA_DATA_DIR")?;
+            let public_url = public_url
+                .or_else(|| {
+                    std::env::var("SCENA_PUBLIC_URL")
+                        .ok()
+                        .filter(|v| !v.trim().is_empty())
+                })
+                .context("hosted mode requires --public-url or SCENA_PUBLIC_URL")?;
+            let preview_origin = preview_origin
+                .or_else(|| {
+                    std::env::var("SCENA_PREVIEW_ORIGIN")
+                        .ok()
+                        .filter(|v| !v.trim().is_empty())
+                })
+                .context("hosted mode requires --preview-origin or SCENA_PREVIEW_ORIGIN")?;
+            service::serve_hosted(&listen, &data_dir, &public_url, &preview_origin).await?;
             return Ok(());
         }
         let profile = owner::profile()?;
@@ -309,11 +319,6 @@ async fn main() -> Result<()> {
                 std::io::stdout().write_all(html.as_bytes())?;
             }
         }
-        Operation::Delete { review } => {
-            let remote = require_remote(remote_arg)?;
-            remote.delete(review).await?;
-            println!("Deleted {review}");
-        }
         Operation::Threads { command } => {
             let remote = resolve_remote(remote_arg)?;
             let result = match command {
@@ -329,66 +334,54 @@ async fn main() -> Result<()> {
                     }
                 }
                 ThreadCommand::Watch { review, follow } => {
-                    if let Some(remote) = &remote {
-                        let mut waiting_for_ack = None;
-                        loop {
-                            let result = remote.thread_watch(review, waiting_for_ack).await?;
-                            if result.is_empty() {
-                                continue;
-                            }
-                            if !follow {
-                                break result;
-                            }
-                            #[derive(serde::Deserialize)]
-                            struct Delivery {
-                                thread: String,
-                            }
-                            let delivery: Delivery = serde_json::from_str(&result)?;
-                            let (_, thread) = thread_reference(&delivery.thread)?;
-                            writeln!(std::io::stdout(), "{result}")?;
-                            std::io::stdout().flush()?;
-                            waiting_for_ack = Some(thread);
+                    anyhow::ensure!(
+                        remote.is_none(),
+                        "remote agent watch is not supported yet; use local mode"
+                    );
+                    let owner = owner::start(&profile).await?;
+                    let watch = format!("reviews/{review}/threads/watch");
+                    let mut operation = watch.clone();
+                    loop {
+                        let result = owner.operation(&operation, b"").await?;
+                        if result.is_empty() {
+                            continue;
                         }
-                    } else {
-                        let owner = owner::start(&profile).await?;
-                        let watch = format!("reviews/{review}/threads/watch");
-                        let mut operation = watch.clone();
-                        loop {
-                            let result = owner.operation(&operation, b"").await?;
-                            if result.is_empty() {
-                                continue;
-                            }
-                            if !follow {
-                                break result;
-                            }
-                            #[derive(serde::Deserialize)]
-                            struct Delivery {
-                                thread: String,
-                            }
-                            let delivery: Delivery = serde_json::from_str(&result)?;
-                            let (_, thread) = thread_reference(&delivery.thread)?;
-                            let next = format!("{watch}?waiting_for_ack={thread}");
-                            anyhow::ensure!(
-                                next != operation,
-                                "owner does not support --follow; run scena stop and retry"
-                            );
-                            writeln!(std::io::stdout(), "{result}")?;
-                            std::io::stdout().flush()?;
-                            operation = next;
+                        if !follow {
+                            break result;
                         }
+                        #[derive(serde::Deserialize)]
+                        struct Delivery {
+                            thread: String,
+                        }
+                        let delivery: Delivery = serde_json::from_str(&result)?;
+                        let (_, thread) = thread_reference(&delivery.thread)?;
+                        let next = format!("{watch}?waiting_for_ack={thread}");
+                        anyhow::ensure!(
+                            next != operation,
+                            "owner does not support --follow; run scena stop and retry"
+                        );
+                        writeln!(std::io::stdout(), "{result}")?;
+                        std::io::stdout().flush()?;
+                        operation = next;
                     }
                 }
-                ThreadCommand::Dispatch(dispatch) => return dispatch.run(&profile, remote).await,
+                ThreadCommand::Dispatch(dispatch) => {
+                    anyhow::ensure!(
+                        remote.is_none(),
+                        "remote agent dispatch is not supported yet; use local mode"
+                    );
+                    return dispatch.run(&profile).await;
+                }
                 ThreadCommand::Ack { reference } => {
+                    anyhow::ensure!(
+                        remote.is_none(),
+                        "remote agent ack is not supported yet; use local mode"
+                    );
                     let (review, thread) = thread_reference(&reference)?;
-                    if let Some(remote) = &remote {
-                        remote.thread_ack(review, thread).await?;
-                    } else {
-                        owner::start(&profile)
-                            .await?
-                            .operation(&format!("threads/{review}/{thread}/ack"), b"")
-                            .await?;
-                    }
+                    owner::start(&profile)
+                        .await?
+                        .operation(&format!("threads/{review}/{thread}/ack"), b"")
+                        .await?;
                     return Ok(());
                 }
                 ThreadCommand::Comment {
@@ -420,9 +413,7 @@ async fn main() -> Result<()> {
                     let (review, thread) = thread_reference(&reference)?;
                     let attempt = attempt.unwrap_or_else(Uuid::new_v4).to_string();
                     if let Some(remote) = &remote {
-                        remote
-                            .thread_reply(review, thread, &attempt, &body, false)
-                            .await?
+                        remote.thread_reply(review, thread, &attempt, &body).await?
                     } else {
                         owner::start(&profile)
                             .await?

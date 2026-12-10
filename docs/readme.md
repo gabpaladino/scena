@@ -4,6 +4,7 @@
 | --- | --- |
 | [Installation and updates](misc/howto-install.md) | Binary and skill installation, destinations, requirements, and Linux archives. |
 | [Local review guide](misc/howto-local-review.md) | Profiles, artifact constraints, thread references, and portability checks. |
+| [Hosted review guide](misc/howto-hosted-review.md) | Private-network hosted server, separate preview origin, Docker build, and remote CLI. |
 | [Development and QA](misc/howto-develop-and-test.md) | Checkout skills, browser smoke tests, Rust tests, and QA cleanup. |
 | [Product vision](product/vision.md) | What Scena is for and what the first review should feel like. |
 | [Roadmap](product/roadmap.md) | Local review, review by link, and a team-run instance. |
